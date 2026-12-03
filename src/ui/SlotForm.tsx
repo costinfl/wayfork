@@ -79,7 +79,7 @@ export function SlotForm({
   return (
     <div className="rounded-lg p-3 my-2" style={{ background: C.panel }}>
       <label className="text-xs block mb-2" style={{ color: C.sub }}>
-        Slot title
+        Stop title
         <input
           value={title}
           onChange={(e) => setTitle(e.target.value)}

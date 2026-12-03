@@ -71,13 +71,19 @@ const renderApp = (remoteStore: TripStore, auth: AuthClient = stubAuth()) =>
   );
 
 // Select the stored trip in the picker, wait for its timeline, and perform
-// the minimal persisted edit: Edit mode → move the first slot down.
+// the minimal persisted edit: the first stop's ⋯ menu → Move down.
+const moveFirstStopDown = () => {
+  const stopMenus = screen
+    .getAllByRole("button", { name: / actions$/ })
+    .filter((b) => !/^Day \d+ actions$/.test(b.getAttribute("aria-label") ?? ""));
+  fireEvent.click(stopMenus[0]);
+  fireEvent.click(screen.getByRole("menuitem", { name: "Move down" }));
+};
 const editFixtureTrip = async () => {
   const option = await screen.findByRole("option", { name: /Shared trip/ });
   fireEvent.change(option.closest("select")!, { target: { value: "uid-shared" } });
   await screen.findByText("Second stop");
-  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-  fireEvent.click(screen.getAllByTitle("Move down")[0]);
+  moveFirstStopDown();
 };
 
 describe("WayforkApp conflict → merge → retry wiring", () => {
@@ -186,8 +192,7 @@ describe("WayforkApp sync-poll guards (v0.26 regressions)", () => {
 
     // Edit at ~t+12s so the 4s write grace covers the t+15s poll tick.
     await vi.advanceTimersByTimeAsync(12_000);
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-    fireEvent.click(screen.getAllByTitle("Move down")[0]);
+    moveFirstStopDown();
     const callsAfterWrite = list.mock.calls.length;
 
     await vi.advanceTimersByTimeAsync(4_000); // t+16s: tick at 15s was in grace

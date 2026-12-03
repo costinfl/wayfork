@@ -95,6 +95,19 @@ export const moveSlot = (trip: Trip, slotId: string, dir: -1 | 1): Trip => ({
   }),
 });
 
+// Moves a slot to position `to` (0-based) within its own day — drag to reorder.
+export const moveSlotTo = (trip: Trip, slotId: string, to: number): Trip => ({
+  ...trip,
+  days: trip.days.map((d) => {
+    const i = d.slots.findIndex((s) => s.id === slotId);
+    if (i < 0) return d;
+    const slots = [...d.slots];
+    const [slot] = slots.splice(i, 1);
+    slots.splice(Math.max(0, Math.min(to, slots.length)), 0, slot);
+    return { ...d, slots };
+  }),
+});
+
 // Moves (or confirms) a slot's place: the given position is the user's own,
 // so it is no longer `estimated`. Steps keep their stored endpoints — the map
 // bridges any gap to the new position.

@@ -3,7 +3,7 @@
 > The only file to read when resuming. Conventions & commands: `CLAUDE.md`
 > (repo root). Full history & shipped designs: `docs/CHANGELOG.md`.
 
-## Current version: v3.0.0 — live on the deploy branch — 472 tests green
+## Current version: v3.1.0 — live on the deploy branch — 477 tests green
 
 Shipped: full domain model + ripple scheduler (timezone shifts, opening-hour
 checkpoints, weather badges); tri-currency with live ECB rates + fallback;
@@ -258,6 +258,28 @@ turning Live off clears it.
 - The map's leg lines still use a default time; only the track matters
   there.
 
+**v3.1.0 — Edit in place (journey release 2 of 5).**
+- **No Edit mode:** `canEdit` alone gates the editing tools.
+  - A "+ Add stop here" line after every stop (`newStopAfter` →
+    `insertSlotAfter`), pre-placed at the stop above it (estimated). The
+    first line carries `data-tour="add-stop"`, which the tour's last step
+    uses.
+  - Each stop's ⋯ menu (`stopMenu`, `ui/Menu.tsx`). Editors get Edit stop,
+    Add an option, Find transit routes, Edit option: …, Move up/down,
+    Delete option: … and Delete stop. Everyone gets Show what's reachable
+    and Directions in Maps. While the rings are on, a "◎ on map ✕" chip
+    shows in the row.
+  - Drag to reorder: a ⋮⋮ handle (desktop) → `mutate.moveSlotTo`.
+  - "+ Day" at the end of the day strip, and the day's ⋯ menu (Edit day,
+    Add a day, Delete this day).
+  - Tap the map to add, for editors, any time (the old hint chip is gone;
+    the pin card is the confirmation).
+- **Empty states:** a day with only its start (links to Explore); Costs
+  with no expenses.
+- `Menu` is shared with the trip header. It opens upward near the bottom of
+  the screen.
+- Wording: "Stop title".
+
 **v3.0.0 — Structure (journey redesign, release 1 of 5).**
 - The target journey lives in the user's doc "Wayfork — Target User Journey"
   (claude.ai artifact 5DqwT7xCr7msG9s3wf7YWy). It holds the principles, the
@@ -397,20 +419,19 @@ cached v1 client keeps unknown keys, so it can't corrupt v2 trips, and any
 unplaced slot it adds is repaired on the next v2 read. The `v2/` preview is
 retired: deploy.yml publishes the deploy branch only.
 
-## NEXT TASK — v3.1 "Edit in place" (journey release 2 of 5)
+## NEXT TASK — v3.2 "One way in" (journey release 3 of 5)
 
-Per the journey doc's Delivery section:
-- remove the Edit / Done mode (editors always edit; viewers never see the
-  controls);
-- "Add stop" lines between stops;
-- a row menu (⋯) replacing the per-row ✎ ↑ ↓ ✕ + option 🚆 buttons;
-- drag-to-reorder stops;
-- tap-the-map-to-add for editors at any time (needs a short confirm);
-- empty states everywhere (Explore with no results, a day with only its
-  start, Costs with no expenses).
+Per the journey doc:
+- one New trip wizard: destinations with nights each, start date,
+  travellers, home currency, and an optional copy-paste AI draft step
+  (`PlanTripForm` and `domain/scaffold.ts` + `prompt.ts` already do most of
+  this). It ends on Day 1 with Explore open.
+- merge Discover, Ideas and the map search into one Explore tab (views:
+  Ideas · Nearby · Search), each result with "+ Add to Day N";
+- Import (paste or upload JSON) moves into the trip menu;
+- Rome stays the example.
 
-The user skipped the baseline usability test (2026-12-03). The user's own
-usability list was promised; fold it in when it arrives.
+The user's own usability list was promised; fold it in when it arrives.
 
 ## Open items
 - Admin panel: re-test live after the v1.0.1 CORS fix (magic-link sign-in

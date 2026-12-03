@@ -894,11 +894,6 @@ export default function TripMap(props: TripMapProps) {
             {pin.errors?.length ? <div className="mt-1" style={{ color: "#ef4444" }}>{pin.errors.join("; ")}</div> : null}
           </div>
         )}
-        {props.tapToAdd && props.onAddPlace && !pin && (
-          <div className="text-[11px] px-2 py-1 rounded-md self-start" style={{ background: chip, color: btn().color }}>
-            Tap the map to add a stop there
-          </div>
-        )}
         <div className="flex rounded-lg overflow-hidden text-xs font-semibold" style={{ border: btn().border }}>
           {(["day", "trip"] as const).map((s) => (
             <button key={s} onClick={() => setScope(s)} className="px-2.5 py-1.5" style={{ ...btn(scope === s), border: "none" }}>

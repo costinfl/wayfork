@@ -30,9 +30,9 @@ export const TOUR_STEPS: TourStep[] = [
     body: "The solid blue line is your plan; the faint ones are the other options. Hover one to compare, click it to switch.",
   },
   {
-    anchor: "edit",
+    anchor: "add-stop",
     title: "Make it yours",
-    body: "Edit adds stops and options. In edit mode you can also drag a pin on the map to move a place.",
+    body: "Add a stop on these lines or by tapping the map. Each stop's ⋯ menu edits it, adds options or finds transit; drag a pin to move a place.",
   },
 ];
 

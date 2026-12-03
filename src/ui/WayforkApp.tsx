@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { TRIPS } from "../data";
 import { createLocalStorageStore } from "../data/localStorageStore";
 import { mergeWithBuiltins, migrateLocalTrips, TripConflictError, tripsEqual } from "../data/repository";
@@ -31,6 +31,7 @@ import {
   insertSlotAfter,
   setSlotPlace,
   moveSlot,
+  moveSlotTo,
   guessPlace,
   newId,
   newUid,
@@ -92,7 +93,8 @@ import { WeatherBadge } from "./WeatherBadge";
 import type { MapFocus, ReachOverlay } from "./map/TripMap";
 import type { UseTripRequest } from "./map/VehicleCard";
 import { SideSheet, useSheet } from "./SideSheet";
-import { PlannerTabs, TripHeader, type MenuItem, type PlannerTab } from "./TripHeader";
+import { PlannerTabs, TripHeader, type PlannerTab } from "./TripHeader";
+import { Menu, type MenuItem } from "./Menu";
 
 // MapLibre + its CSS load with the map chunk only (kept out of the entry
 // bundle). See map/TripMap.tsx.
@@ -955,10 +957,13 @@ export function TripView({
   const [expenseForm, setExpenseForm] = useState<"new" | ExpenseItem | null>(null);
 
   // Itinerary CRUD state.
-  const [editMode, setEditMode] = useState(false);
+  // Editing happens in place (no Edit mode). Where a new stop goes: after
+  // this slot (its "+ Add stop here" line); null = no form open.
+  const [newStopAfter, setNewStopAfter] = useState<string | null>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
   // Go (the travel day): the position the traveller shares, if any.
   const [me, setMe] = useState<Me | null>(null);
-  const [slotForm, setSlotForm] = useState<"new" | ItinerarySlot | null>(null);
+  const [slotForm, setSlotForm] = useState<ItinerarySlot | null>(null); // the stop being edited
   const [variantForm, setVariantForm] = useState<{ slotId: string; variant: VariantNode | null } | null>(null);
   const [editError, setEditError] = useState<string[]>([]);
 
@@ -1053,6 +1058,16 @@ export function TripView({
     const errors = applyTrip(upsertSlot(trip, day.id, slot));
     if (!errors.length) setSlotForm(null);
     return errors;
+  };
+  const saveNewStop = (slot: ItinerarySlot): string[] => {
+    const errors = applyTrip(insertSlotAfter(trip, day.id, newStopAfter, slot));
+    if (!errors.length) setNewStopAfter(null);
+    return errors;
+  };
+  const openNewStop = (afterSlotId: string) => {
+    setNewStopAfter(afterSlotId);
+    setSlotForm(null);
+    setVariantForm(null);
   };
 
   // Discover state shared between panel and map: the anchor slot new places
@@ -1204,7 +1219,92 @@ export function TripView({
     if (!errors.length) setDayIdx(0);
   };
 
-  const editBtn = { border: `1px solid ${C.border}`, background: C.card, color: C.sub };
+  // A stop's ⋯ menu: looking around for everyone, editing for editors.
+  const stopMenu = (row: (typeof schedule)[number], rowIdx: number): (MenuItem | "divider")[] => {
+    const slot = row.slot;
+    const from = previousPlace(day, slot.id);
+    const types = row.variant.microSteps.map((m) => m.type);
+    const mode = types.some((t) => t === "metro" || t === "bus" || t === "train")
+      ? "transit"
+      : types.some((t) => t === "car" || t === "shuttle")
+        ? "driving"
+        : "walking";
+    const look: MenuItem[] = [
+      {
+        label: reachReq?.slotId === slot.id ? "Hide what's reachable" : "Show what's reachable",
+        hint: "Rings for 15 / 30 / 45 minutes from here",
+        onSelect: () => setReachReq((r) => (r?.slotId === slot.id ? null : { slotId: slot.id, mode: r?.mode ?? "walk" })),
+      },
+      ...(from
+        ? [
+            {
+              label: "Directions in Maps",
+              hint: `From ${from.name}`,
+              onSelect: () => void window.open(mapsLink(from, slot.place, mode), "_blank", "noopener"),
+            },
+          ]
+        : []),
+    ];
+    if (!canEdit) return look;
+    const edit = () => {
+      setNewStopAfter(null);
+    };
+    return [
+      {
+        label: "Edit stop",
+        hint: "Title, place, checkpoint",
+        onSelect: () => {
+          edit();
+          setVariantForm(null);
+          setSlotForm(slot);
+        },
+      },
+      {
+        label: "Add an option",
+        hint: "Another way to do this stop",
+        onSelect: () => {
+          edit();
+          setSlotForm(null);
+          setVariantForm({ slotId: slot.id, variant: null });
+        },
+      },
+      ...(from
+        ? [
+            {
+              label: transitBusyId === slot.id ? "Finding routes…" : "Find transit routes",
+              hint: `From ${from.name}, at the planned time`,
+              disabled: transitBusyId === slot.id,
+              onSelect: () => void addTransitOption(slot),
+            },
+          ]
+        : []),
+      ...slot.variants.map((v) => ({
+        label: `Edit option: ${v.name}`,
+        onSelect: () => {
+          edit();
+          setSlotForm(null);
+          setVariantForm({ slotId: slot.id, variant: v });
+        },
+      })),
+      "divider" as const,
+      ...look,
+      "divider" as const,
+      ...(rowIdx > 0 ? [{ label: "Move up", onSelect: () => setEditError(applyTrip(moveSlot(trip, slot.id, -1))) }] : []),
+      ...(rowIdx < day.slots.length - 1
+        ? [{ label: "Move down", onSelect: () => setEditError(applyTrip(moveSlot(trip, slot.id, 1))) }]
+        : []),
+      ...(slot.variants.length > 1
+        ? slot.variants.map((v) => ({
+            label: `Delete option: ${v.name}`,
+            tone: "danger" as const,
+            onSelect: () => setEditError(applyTrip(removeVariant(trip, slot.id, v.id))),
+          }))
+        : []),
+      ...(day.slots.length > 1
+        ? [{ label: "Delete stop", tone: "danger" as const, onSelect: () => setEditError(applyTrip(removeSlot(trip, slot.id))) }]
+        : []),
+    ];
+  };
 
   const projectedEUR = expensesEUR + variantCostEUR;
 
@@ -1248,7 +1348,7 @@ export function TripView({
       <PlannerTabs tab={tab} onTab={setTab} />
 
       {/* Day tabs */}
-      {tab !== "costs" && (trip.days.length > 1 || editMode) && (
+      {tab !== "costs" && (trip.days.length > 1 || canEdit) && (
         <div className="flex gap-2 mb-4 flex-wrap items-center">
           {trip.days.map((d, i) => (
             <button
@@ -1267,37 +1367,18 @@ export function TripView({
               </span>
             </button>
           ))}
-          {editMode && (
-            <>
-              <button
-                onClick={() => setDayForm(dayForm !== "new" && dayForm?.id === day.id ? null : day)}
-                className="text-xs px-2 py-1 rounded"
-                style={editBtn}
-              >
-                ✎ day
-              </button>
-              <button
-                onClick={() => setDayForm(dayForm === "new" ? null : "new")}
-                className="text-xs px-2 py-1 rounded"
-                style={{ ...editBtn, color: C.line }}
-              >
-                + day
-              </button>
-              {trip.days.length > 1 && (
-                <button
-                  onClick={removeCurrentDay}
-                  title="Delete the selected day"
-                  className="text-xs px-2 py-1 rounded"
-                  style={{ ...editBtn, color: C.red }}
-                >
-                  ✕ day
-                </button>
-              )}
-            </>
+          {canEdit && (
+            <button
+              onClick={() => setDayForm(dayForm === "new" ? null : "new")}
+              className="text-xs px-2 py-1.5 rounded-lg font-semibold"
+              style={{ border: `1px dashed ${C.border}`, background: C.card, color: C.line }}
+            >
+              + Day
+            </button>
           )}
         </div>
       )}
-      {tab === "plan" && editMode && dayForm !== null && (
+      {tab !== "costs" && canEdit && dayForm !== null && (
         <DayForm
           key={dayForm === "new" ? "new" : dayForm.id}
           trip={trip}
@@ -1324,7 +1405,7 @@ export function TripView({
           onUseTrip={canEdit ? addLiveTrip : undefined}
           onMoveStop={canEdit ? moveStop : undefined}
           onAddPlace={canEdit ? (hit) => addPoiSlot({ ...hit.place, title: hit.title }) : undefined}
-          tapToAdd={canEdit && editMode}
+          tapToAdd={canEdit}
           me={me}
         />
       </Suspense>
@@ -1392,23 +1473,19 @@ export function TripView({
           </h2>
           <div className="flex items-center gap-2">
             {canEdit && (
-              <button
-                onClick={() => {
-                  setEditMode((e) => !e);
-                  setSlotForm(null);
-                  setVariantForm(null);
-                  setEditError([]);
-                }}
-                className="px-3 py-1 rounded-lg text-sm font-semibold"
-                data-tour="edit"
-                style={{
-                  border: `1px solid ${editMode ? C.line : C.border}`,
-                  background: editMode ? C.lineSoft : C.card,
-                  color: C.line,
-                }}
-              >
-                {editMode ? "Done" : "Edit"}
-              </button>
+              <Menu
+                label={`Day ${dayIdx + 1} actions`}
+                trigger="⋯"
+                triggerClass="px-2 py-0.5 rounded-lg text-sm font-bold"
+                width="w-48"
+                items={[
+                  { label: "Edit day", hint: "Date, start place, time zone", onSelect: () => setDayForm(day) },
+                  { label: "Add a day", onSelect: () => setDayForm("new") },
+                  ...(trip.days.length > 1
+                    ? ["divider" as const, { label: "Delete this day", tone: "danger" as const, onSelect: removeCurrentDay }]
+                    : []),
+                ]}
+              />
             )}
           <label className="flex items-center gap-2 text-sm" style={{ color: C.sub }}>
             Depart
@@ -1436,17 +1513,28 @@ export function TripView({
 
         <div className="relative" style={{ borderLeft: `3px solid ${C.line}`, marginLeft: 8 }}>
           {schedule.map((row, rowIdx) => (
+            <Fragment key={row.slot.id}>
             <div
-              key={row.slot.id}
               id={`slot-${row.slot.id}`}
               className="relative pl-5 pb-6"
               data-tour={rowIdx === 0 ? "stop" : undefined}
+              onDragOver={canEdit && dragging && dragging !== row.slot.id ? (e) => e.preventDefault() : undefined}
+              onDrop={
+                canEdit && dragging
+                  ? (e) => {
+                      e.preventDefault();
+                      if (dragging !== row.slot.id) setEditError(applyTrip(moveSlotTo(trip, dragging, rowIdx)));
+                      setDragging(null);
+                    }
+                  : undefined
+              }
+              style={dragging === row.slot.id ? { opacity: 0.45 } : dragging ? { outline: `1px dashed ${C.border}`, outlineOffset: -2 } : undefined}
             >
               <span
                 className="absolute rounded-full"
                 style={{ left: -8, top: 4, width: 13, height: 13, background: C.card, border: `3px solid ${C.line}` }}
               />
-              <div className="flex items-baseline gap-3 mb-1 flex-wrap">
+              <div className="flex items-baseline gap-3 mb-1 flex-wrap pr-16">
                 <span className="text-sm font-bold" style={{ ...mono, color: C.line }}>
                   {fmtTime(row.start)}–{fmtTime(row.end)}
                 </span>
@@ -1497,43 +1585,16 @@ export function TripView({
                     )}
                   </span>
                 )}
-                <button
-                  onClick={() =>
-                    setReachReq((r) => (r?.slotId === row.slot.id ? null : { slotId: row.slot.id, mode: r?.mode ?? "walk" }))
-                  }
-                  title="Show what's reachable from here in 15/30/45 minutes"
-                  aria-pressed={reachReq?.slotId === row.slot.id}
-                  className="text-xs px-1.5 py-0.5 rounded"
-                  style={{
-                    border: `1px solid ${reachReq?.slotId === row.slot.id ? C.line : C.border}`,
-                    background: reachReq?.slotId === row.slot.id ? C.lineSoft : C.card,
-                    color: C.line,
-                  }}
-                >
-                  ◎ Reachable
-                </button>
-                {(() => {
-                  const from = previousPlace(day, row.slot.id);
-                  if (!from) return null;
-                  const types = row.variant.microSteps.map((m) => m.type);
-                  const mode = types.some((t) => t === "metro" || t === "bus" || t === "train")
-                    ? "transit"
-                    : types.some((t) => t === "car" || t === "shuttle")
-                      ? "driving"
-                      : "walking";
-                  return (
-                    <a
-                      href={mapsLink(from, row.slot.place, mode)}
-                      target="_blank"
-                      rel="noreferrer"
-                      title={`Directions from ${from.name} in your maps app`}
-                      className="text-xs px-1.5 py-0.5 rounded"
-                      style={{ border: `1px solid ${C.border}`, background: C.card, color: C.line }}
-                    >
-                      ↗ Maps
-                    </a>
-                  );
-                })()}
+                {reachReq?.slotId === row.slot.id && (
+                  <button
+                    onClick={() => setReachReq(null)}
+                    title="Hide the reach rings"
+                    className="text-xs px-1.5 py-0.5 rounded"
+                    style={{ border: `1px solid ${C.line}`, background: C.lineSoft, color: C.line }}
+                  >
+                    ◎ on map ✕
+                  </button>
+                )}
                 <span className="text-xs" style={{ color: C.sub, ...mono }}>
                   {fmtDur(row.duration)}
                 </span>
@@ -1542,6 +1603,33 @@ export function TripView({
                     🕓 clocks {fmtOffset(row.tzShiftMin)}
                   </span>
                 )}
+              </div>
+              {/* Top-right of the row: drag handle (editors, desktop) and the ⋯ menu. */}
+              <div className="absolute right-0 top-0 flex items-center gap-1" style={{ zIndex: 2 }}>
+                {canEdit && day.slots.length > 1 && (
+                  <span
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData("text/plain", row.slot.id);
+                      e.dataTransfer.effectAllowed = "move";
+                      setDragging(row.slot.id);
+                    }}
+                    onDragEnd={() => setDragging(null)}
+                    title="Drag to reorder"
+                    aria-label={`Drag ${row.slot.title} to reorder`}
+                    className="hidden lg:inline cursor-grab select-none px-1 text-sm"
+                    style={{ color: C.ghost }}
+                  >
+                    ⋮⋮
+                  </span>
+                )}
+                <Menu
+                  label={`${row.slot.title} actions`}
+                  trigger="⋯"
+                  triggerClass="px-2 py-0.5 rounded-lg text-sm font-bold"
+                  width="w-60"
+                  items={stopMenu(row, rowIdx)}
+                />
               </div>
 
               {row.checkpoint && <CheckpointBanner cp={row.checkpoint} />}
@@ -1573,85 +1661,10 @@ export function TripView({
                 </div>
               )}
 
-              {editMode && (
-                <div className="flex flex-wrap gap-1.5 mt-2 items-center">
-                  <button
-                    onClick={() => {
-                      setSlotForm(row.slot);
-                      setVariantForm(null);
-                    }}
-                    className="text-xs px-2 py-0.5 rounded"
-                    style={editBtn}
-                  >
-                    ✎ stop
-                  </button>
-                  <button onClick={() => setEditError(applyTrip(moveSlot(trip, row.slot.id, -1)))} title="Move up" className="text-xs px-2 py-0.5 rounded" style={editBtn}>
-                    ↑
-                  </button>
-                  <button onClick={() => setEditError(applyTrip(moveSlot(trip, row.slot.id, 1)))} title="Move down" className="text-xs px-2 py-0.5 rounded" style={editBtn}>
-                    ↓
-                  </button>
-                  {day.slots.length > 1 && (
-                    <button
-                      onClick={() => setEditError(applyTrip(removeSlot(trip, row.slot.id)))}
-                      title="Delete stop"
-                      className="text-xs px-2 py-0.5 rounded"
-                      style={{ ...editBtn, color: C.red }}
-                    >
-                      ✕ stop
-                    </button>
-                  )}
-                  <button
-                    onClick={() => {
-                      setVariantForm({ slotId: row.slot.id, variant: null });
-                      setSlotForm(null);
-                    }}
-                    className="text-xs px-2 py-0.5 rounded"
-                    style={{ ...editBtn, color: C.line }}
-                  >
-                    + option
-                  </button>
-                  {row.slot.place && previousPlace(day, row.slot.id) && (
-                    <button
-                      onClick={() => void addTransitOption(row.slot)}
-                      disabled={transitBusyId === row.slot.id}
-                      title="Fetch a real public-transit itinerary between the previous stop and here"
-                      className="text-xs px-2 py-0.5 rounded"
-                      style={{ ...editBtn, color: C.line, opacity: transitBusyId === row.slot.id ? 0.6 : 1 }}
-                    >
-                      {transitBusyId === row.slot.id ? "🚆 Searching…" : "🚆 Transit"}
-                    </button>
-                  )}
-                  {row.slot.variants.map((v) => (
-                    <span key={v.id} className="inline-flex items-center gap-0.5">
-                      <button
-                        onClick={() => {
-                          setVariantForm({ slotId: row.slot.id, variant: v });
-                          setSlotForm(null);
-                        }}
-                        className="text-xs px-2 py-0.5 rounded"
-                        style={editBtn}
-                      >
-                        ✎ {v.name}
-                      </button>
-                      {row.slot.variants.length > 1 && (
-                        <button
-                          onClick={() => setEditError(applyTrip(removeVariant(trip, row.slot.id, v.id)))}
-                          title={`Delete option ${v.name}`}
-                          className="text-xs px-1.5 py-0.5 rounded"
-                          style={{ ...editBtn, color: C.red }}
-                        >
-                          ✕
-                        </button>
-                      )}
-                    </span>
-                  ))}
-                </div>
-              )}
-              {editMode && slotForm !== null && slotForm !== "new" && slotForm.id === row.slot.id && (
+              {canEdit && slotForm?.id === row.slot.id && (
                 <SlotForm trip={trip} initial={slotForm} onSave={saveSlot} onCancel={() => setSlotForm(null)} />
               )}
-              {editMode && variantForm?.slotId === row.slot.id && (
+              {canEdit && variantForm?.slotId === row.slot.id && (
                 <VariantForm
                   initial={variantForm.variant}
                   defaultCurrency={trip.currencies.local}
@@ -1706,29 +1719,44 @@ export function TripView({
                 </div>
               )}
             </div>
+            {canEdit && (
+              // Positioned so it paints over the row's bottom padding it sits in.
+              <div className="relative pl-5 -mt-4 mb-3" style={{ zIndex: 1 }}>
+                {newStopAfter === row.slot.id ? (
+                  <SlotForm
+                    trip={trip}
+                    initial={null}
+                    suggestedPlace={row.slot.place ? { ...row.slot.place, estimated: true } : guessPlace(trip, day.id)}
+                    onSave={saveNewStop}
+                    onCancel={() => setNewStopAfter(null)}
+                  />
+                ) : (
+                  <button
+                    onClick={() => openNewStop(row.slot.id)}
+                    data-tour={rowIdx === 0 ? "add-stop" : undefined}
+                    className="text-xs px-2 py-0.5 rounded-md font-semibold"
+                    style={{ border: `1px dashed ${C.border}`, background: "transparent", color: C.line }}
+                  >
+                    + Add stop {rowIdx === schedule.length - 1 ? "" : "here"}
+                  </button>
+                )}
+              </div>
+            )}
+            </Fragment>
           ))}
         </div>
-        {editMode && (
-          <div className="mt-1">
-            {slotForm === "new" ? (
-              <SlotForm
-                trip={trip}
-                initial={null}
-                suggestedPlace={guessPlace(trip, day.id)}
-                onSave={saveSlot}
-                onCancel={() => setSlotForm(null)}
-              />
+        {day.slots.length === 1 && (
+          <div className="rounded-lg p-3 mt-1 mb-2 text-sm" style={{ background: C.panel, color: C.sub }}>
+            {canEdit ? (
+              <>
+                Only your starting point so far. Add a stop with the line above, tap the map, or pick places in{" "}
+                <button onClick={() => setTab("explore")} className="underline font-semibold" style={{ color: C.line }}>
+                  Explore
+                </button>
+                .
+              </>
             ) : (
-              <button
-                onClick={() => {
-                  setSlotForm("new");
-                  setVariantForm(null);
-                }}
-                className="px-3 py-1.5 rounded-lg text-sm font-semibold"
-                style={{ border: `1px dashed ${C.border}`, background: C.card, color: C.line }}
-              >
-                + Add stop
-              </button>
+              "Nothing planned after the start yet."
             )}
           </div>
         )}
@@ -1756,6 +1784,12 @@ export function TripView({
         </div>
         {expenseForm === "new" && (
           <ExpenseForm trip={trip} initial={null} onSave={saveExpense} onCancel={() => setExpenseForm(null)} />
+        )}
+        {trip.expenses.length === 0 && expenseForm !== "new" && (
+          <div className="rounded-lg p-3 mb-3 text-sm" style={{ background: C.panel, color: C.sub }}>
+            No expenses yet.{" "}
+            {canEdit ? "Add what you paid — tickets, meals, the apartment — and Wayfork works out who owes whom." : "Expenses added by editors show up here."}
+          </div>
         )}
 
         <div className="grid grid-cols-3 gap-2 mb-4" data-tour="totals">

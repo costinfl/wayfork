@@ -4,6 +4,7 @@ import { TRIPS } from "../data";
 import {
   insertSlotAfter,
   moveSlot,
+  moveSlotTo,
   newExpenseId,
   newId,
   newTrip,
@@ -101,6 +102,20 @@ const newSlot: ItinerarySlot = {
     },
   ],
 };
+
+describe("moveSlotTo", () => {
+  it("moves a stop to a position within its day, clamped", () => {
+    const base = newTrip("T", "2026-08-01", [{ id: "p1", name: "Ana" }], { home: "RON", local: "EUR", intl: "USD" }, TEST_PLACE);
+    let t = base;
+    for (const title of ["B", "C", "D"]) t = upsertSlot(t, t.days[0].id, starterSlot("EUR", TEST_PLACE, title));
+    const titles = (x: typeof t) => x.days[0].slots.map((s) => s.title);
+    const [a, , , d] = t.days[0].slots;
+    expect(titles(t).slice(1)).toEqual(["B", "C", "D"]);
+    expect(titles(moveSlotTo(t, d.id, 1)).slice(1)).toEqual(["D", "B", "C"]);
+    expect(titles(moveSlotTo(t, a.id, 99))[3]).toBe(a.title);
+    expect(moveSlotTo(t, "nope", 0)).toEqual(t);
+  });
+});
 
 describe("setSlotPlace", () => {
   it("moves the place, keeps its name and clears the estimated flag", () => {

@@ -156,7 +156,12 @@ describe("TripView", () => {
 
   it("hides every edit affordance for viewers and shows them for editors", () => {
     const { unmount } = renderView(fixture(), false);
-    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+    // No Edit mode any more: editors see the tools in place, viewers never do.
+    expect(screen.queryByRole("button", { name: /^\+ Add stop/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^\+ Day/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Day 1 actions" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Museum actions" }));
+    expect(screen.getAllByRole("menuitem").map((m) => m.firstChild?.textContent)).toEqual(["Show what's reachable", "Directions in Maps"]);
     fireEvent.click(screen.getByRole("tab", { name: "Costs" }));
     expect(screen.queryByText("+ Add expense")).toBeNull();
     expect(screen.queryByTitle("Edit expense")).toBeNull();
@@ -164,7 +169,11 @@ describe("TripView", () => {
     unmount();
 
     renderView(fixture(), true);
-    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^\+ Add stop/ }).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "+ Day" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Museum actions" }));
+    expect(screen.getByRole("menuitem", { name: /^Edit stop/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Delete stop" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "Costs" })); // the ledger lives on Costs
     expect(screen.getByText("+ Add expense")).toBeInTheDocument();
     expect(screen.getByTitle("Edit expense")).toBeInTheDocument();
@@ -197,7 +206,11 @@ describe("TripView — 🚆 Transit option", () => {
     return t;
   };
 
-  const enterEditMode = () => fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  // "Find transit routes" lives in the destination stop's ⋯ menu.
+  const findTransit = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Destination actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Find transit routes/ }));
+  };
 
   beforeEach(() => {
     fetchTransitPlanMock.mockReset();
@@ -205,8 +218,10 @@ describe("TripView — 🚆 Transit option", () => {
 
   it("only offers the button on a slot that has an earlier slot", () => {
     renderView(placedTrip());
-    enterEditMode();
-    expect(screen.getAllByText("🚆 Transit")).toHaveLength(1); // s3 only, not s1
+    fireEvent.click(screen.getByRole("button", { name: "Start actions" }));
+    expect(screen.queryByRole("menuitem", { name: /^Find transit routes/ })).toBeNull(); // s1: nothing before it
+    fireEvent.click(screen.getByRole("button", { name: "Destination actions" }));
+    expect(screen.getByRole("menuitem", { name: /^Find transit routes/ })).toBeInTheDocument();
   });
 
   it("fetches from the nearest earlier place to this slot's place, then saves the itinerary as a variant", async () => {
@@ -229,8 +244,7 @@ describe("TripView — 🚆 Transit option", () => {
         onTripChange={onTripChange}
       />
     );
-    enterEditMode();
-    fireEvent.click(screen.getByText("🚆 Transit"));
+    findTransit();
 
     // Departs when the plan starts s3 — 09:10 Rome time (s1 takes 10 min).
     await waitFor(() =>
@@ -261,8 +275,7 @@ describe("TripView — 🚆 Transit option", () => {
     ]);
     const onTripChange = vi.fn();
     render(<TripView trip={placedTrip()} rates={RATES_EUR} ratesLabel="x" storeLabel="local browser" canEdit={true} onTripChange={onTripChange} />);
-    enterEditMode();
-    fireEvent.click(screen.getByText("🚆 Transit"));
+    findTransit();
     const group = await screen.findByRole("group", { name: "Transit itineraries" });
     expect(group).toHaveTextContent("2 ways to get here");
     expect(group).toHaveTextContent("🚇 M2");
@@ -278,8 +291,7 @@ describe("TripView — 🚆 Transit option", () => {
   it("shows an inline message on the destination slot when no itinerary is found", async () => {
     fetchTransitPlanMock.mockResolvedValue([]);
     renderView(placedTrip());
-    enterEditMode();
-    fireEvent.click(screen.getByText("🚆 Transit"));
+    findTransit();
     expect(await screen.findByText(/No transit options found/)).toBeInTheDocument();
   });
 });
@@ -303,9 +315,16 @@ describe("TripView — trip map wiring", () => {
 
   it("◎ reach shows walking rings from the slot, switchable and closable", async () => {
     renderView(fixture());
-    fireEvent.click(screen.getAllByRole("button", { name: /Reachable/ })[1]); // the Museum slot
+    fireEvent.click(screen.getByRole("button", { name: "Museum actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Show what's reachable/ }));
     await waitFor(() => expect(mapProps.current.reach?.bands).toBeTruthy());
     expect(mapProps.current.reach).toMatchObject({ originName: TEST_PLACE.name, mode: "walk" });
+    // The row shows the rings are on, and turns them off.
+    fireEvent.click(screen.getByRole("button", { name: /◎ on map/ }));
+    expect(mapProps.current.reach).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Museum actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Show what's reachable/ }));
+    await waitFor(() => expect(mapProps.current.reach?.bands).toBeTruthy());
     expect(mapProps.current.reach.bands.map((b: { maxMin: number }) => b.maxMin)).toEqual([15, 30, 45]);
     act(() => mapProps.current.reach.onClose());
     expect(mapProps.current.reach).toBeNull();
@@ -344,7 +363,8 @@ describe("TripView — trip map wiring", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-21T08:00:00Z"));
     renderView(fixture());
-    fireEvent.click(screen.getAllByRole("button", { name: /Reachable/ })[1]);
+    fireEvent.click(screen.getByRole("button", { name: "Museum actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Show what's reachable/ }));
     await waitFor(() => expect(mapProps.current.reach?.bands).toBeTruthy());
     act(() => mapProps.current.reach.onMode("transit"));
     // Museum ends at 09:45 (9:00 + 30 + 15), Rome time.
@@ -492,5 +512,59 @@ describe("TripView — header and sections", () => {
     const ccy = screen.getByRole("group", { name: "Currency" });
     fireEvent.click(within(ccy).getByRole("button", { name: "USD" }));
     expect(within(ccy).getByRole("button", { name: "USD" })).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+describe("TripView — editing in place", () => {
+  it("adds a stop right where its line is", async () => {
+    const onTripChange = vi.fn();
+    render(<TripView trip={fixture()} rates={RATES_EUR} ratesLabel="x" storeLabel="local browser" canEdit onTripChange={onTripChange} />);
+    // Day 1 has Transfer, Museum: the line under Transfer inserts between them.
+    fireEvent.click(screen.getAllByRole("button", { name: "+ Add stop here" })[0]);
+    fireEvent.change(screen.getByPlaceholderText(/Hotel → Airport/), { target: { value: "Coffee" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add stop" }));
+    const saved: Trip = onTripChange.mock.calls[0][0];
+    expect(saved.days[0].slots.map((sl) => sl.title)).toEqual(["Transfer", "Coffee", "Museum"]);
+    // Pre-placed where the stop above it is, flagged as a guess to confirm.
+    expect(saved.days[0].slots[1].place).toMatchObject({ lat: TEST_PLACE.lat, lon: TEST_PLACE.lon, estimated: true });
+  });
+
+  it("reorders stops by dragging and by the menu", () => {
+    const onTripChange = vi.fn();
+    render(<TripView trip={fixture()} rates={RATES_EUR} ratesLabel="x" storeLabel="local browser" canEdit onTripChange={onTripChange} />);
+    const dataTransfer = { setData: vi.fn(), effectAllowed: "" };
+    fireEvent.dragStart(screen.getByLabelText("Drag Museum to reorder"), { dataTransfer });
+    fireEvent.dragOver(document.getElementById("slot-s1")!);
+    fireEvent.drop(document.getElementById("slot-s1")!);
+    expect(onTripChange.mock.calls[0][0].days[0].slots.map((sl: { title: string }) => sl.title)).toEqual(["Museum", "Transfer"]);
+    fireEvent.click(screen.getByRole("button", { name: "Transfer actions" }));
+    expect(screen.queryByRole("menuitem", { name: "Move up" })).toBeNull(); // already first
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move down" }));
+    expect(onTripChange.mock.calls[1][0].days[0].slots.map((sl: { title: string }) => sl.title)).toEqual(["Museum", "Transfer"]);
+  });
+
+  it("the day's ⋯ menu edits or deletes the day; + Day adds one", () => {
+    const onTripChange = vi.fn();
+    render(<TripView trip={fixture()} rates={RATES_EUR} ratesLabel="x" storeLabel="local browser" canEdit onTripChange={onTripChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "Day 1 actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Edit day/ }));
+    expect(screen.getByRole("button", { name: /Save day/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Day 1 actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete this day" }));
+    expect(onTripChange.mock.calls[0][0].days).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "+ Day" }));
+    expect(screen.getByRole("button", { name: /Add day/ })).toBeInTheDocument();
+  });
+
+  it("empty states say what to do next", () => {
+    const t = fixture();
+    t.days[0].slots = t.days[0].slots.slice(0, 1);
+    t.expenses = [];
+    renderView(t, true);
+    expect(screen.getByText(/Only your starting point so far/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Explore" }));
+    expect(screen.getByRole("tab", { name: "Explore" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("tab", { name: "Costs" }));
+    expect(screen.getByText(/No expenses yet/)).toHaveTextContent("works out who owes whom");
   });
 });

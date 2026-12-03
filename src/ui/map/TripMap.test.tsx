@@ -333,7 +333,6 @@ describe("TripMap", () => {
     act(() => h.handlers["click"]({ point: { x: 5, y: 5 }, lngLat: { lat: 41.89, lng: 12.488 } }));
     expect(screen.queryByRole("dialog", { name: /^Place:/ })).toBeNull();
     rerender(<TripMap trip={trip} dayIdx={0} activeVariants={{}} rates={RATES_EUR} ccy="EUR" onActivate={vi.fn()} onSelectSlot={vi.fn()} onAddPlace={onAddPlace} tapToAdd />);
-    expect(screen.getByText("Tap the map to add a stop there")).toBeInTheDocument();
     await act(async () => h.handlers["click"]({ point: { x: 5, y: 5 }, lngLat: { lat: 41.89, lng: 12.488 } }));
     expect(screen.getByRole("dialog", { name: "Place: Via Sacra" })).toBeInTheDocument();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "+ Add to day" })));

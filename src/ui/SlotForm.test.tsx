@@ -40,7 +40,7 @@ describe("SlotForm", () => {
 
   it("submits an opening-hours checkpoint as a [opensMin, timeMin] window", () => {
     const onSave = renderForm(null);
-    fireEvent.change(screen.getByLabelText("Slot title"), { target: { value: "Museum" } });
+    fireEvent.change(screen.getByLabelText("Stop title"), { target: { value: "Museum" } });
     fireEvent.click(screen.getByLabelText(/Hard checkpoint/));
     fireEvent.change(screen.getByLabelText("Label"), { target: { value: "Timed entry" } });
     fireEvent.change(screen.getByLabelText(/Opens/), { target: { value: "10:00" } });
@@ -60,7 +60,7 @@ describe("SlotForm", () => {
       "slot s1: checkpoint opensMin 1080 is after its closing timeMin 1020",
     ]);
     renderForm(null, onSave);
-    fireEvent.change(screen.getByLabelText("Slot title"), { target: { value: "Museum" } });
+    fireEvent.change(screen.getByLabelText("Stop title"), { target: { value: "Museum" } });
     fireEvent.click(screen.getByLabelText(/Hard checkpoint/));
     fireEvent.change(screen.getByLabelText("Label"), { target: { value: "Timed entry" } });
     fireEvent.change(screen.getByLabelText(/Opens/), { target: { value: "18:00" } });

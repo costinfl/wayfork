@@ -6,6 +6,18 @@
 
 ## Session history
 
+- **v3.1.0** — Edit in place: Edit mode removed; "+ Add stop here" lines;
+  per-stop and per-day ⋯ menus; drag to reorder; "+ Day"; tap-to-add any
+  time; empty states for the day and Costs.
+  - `ui/Menu.tsx` (shared; opens upward near the bottom).
+  - `mutate.moveSlotTo`.
+  - Tour step 5 anchored to "add-stop".
+  - Bug caught in the browser check: the add-stop line sat under the
+    row's padding and could not be clicked (now raised); the ⋯ menu moved
+    to the row's top-right corner.
+  - Tests: 472 → 477. Playwright: menus, add-stop form, and a real drag
+    reorder at 1440×900; plan and add-stop at 390×844.
+
 - **v3.0.0** — Structure: trip header with ☰ menu, Plan / Explore / Costs /
   Go tabs, and a phone layout with a full-screen planner and a Map toggle.
   - `TripHeader` + `PlannerTabs`.

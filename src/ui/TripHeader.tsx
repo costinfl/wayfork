@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { Menu, type MenuItem } from "./Menu";
 import type { CurrencyView, Trip } from "../domain/types";
 import { C } from "./theme";
 
@@ -7,12 +8,7 @@ import { C } from "./theme";
 // everything about the trip as a whole (new, import, settings, export, the
 // tour, account). Planning itself happens in the tabs below it.
 
-export interface MenuItem {
-  label: string;
-  onSelect: () => void;
-  tone?: "danger";
-  hint?: string; // a short second line
-}
+export type { MenuItem } from "./Menu";
 
 const CCY_VIEWS: CurrencyView[] = ["home", "local", "intl"];
 
@@ -37,20 +33,6 @@ export function TripHeader({
   menu: (MenuItem | "divider")[];
   note?: ReactNode; // a quiet line under the title (e.g. "Sign in to sync")
 }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
   const btn = { border: `1px solid ${C.border}`, background: C.card, color: C.line };
   return (
     <header className="mb-4">
@@ -81,50 +63,7 @@ export function TripHeader({
             Share
           </button>
         )}
-        <div className="relative shrink-0" ref={ref}>
-          <button
-            onClick={() => setOpen((o) => !o)}
-            aria-haspopup="menu"
-            aria-expanded={open}
-            aria-label="Trip menu"
-            className="px-3 py-1.5 rounded-lg text-sm font-semibold"
-            style={{ ...btn, color: C.ink }}
-          >
-            ☰
-          </button>
-          {open && (
-            <div
-              role="menu"
-              aria-label="Trip menu"
-              className="absolute right-0 mt-1 w-64 rounded-xl py-1 shadow-2xl"
-              style={{ background: C.card, border: `1px solid ${C.border}`, zIndex: 30 }}
-            >
-              {menu.map((item, i) =>
-                item === "divider" ? (
-                  <div key={`d${i}`} className="my-1" style={{ borderTop: `1px solid ${C.border}` }} />
-                ) : (
-                  <button
-                    key={item.label}
-                    role="menuitem"
-                    onClick={() => {
-                      setOpen(false);
-                      item.onSelect();
-                    }}
-                    className="block w-full text-left px-3 py-2 text-sm"
-                    style={{ color: item.tone === "danger" ? C.red : C.ink }}
-                  >
-                    {item.label}
-                    {item.hint && (
-                      <span className="block text-xs" style={{ color: C.sub }}>
-                        {item.hint}
-                      </span>
-                    )}
-                  </button>
-                )
-              )}
-            </div>
-          )}
-        </div>
+        <Menu label="Trip menu" trigger="☰" items={menu} />
       </div>
       <div className="mt-2 flex items-center gap-2 text-xs" style={{ color: C.sub }}>
         Amounts in
