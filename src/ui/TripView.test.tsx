@@ -3,7 +3,7 @@
  */
 import { TEST_PLACE } from "../test/places";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "../test/setup-dom";
 
 // Stub the Transitous adapter — network/parsing is exercised in transit.test.ts.
@@ -157,6 +157,7 @@ describe("TripView", () => {
   it("hides every edit affordance for viewers and shows them for editors", () => {
     const { unmount } = renderView(fixture(), false);
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Costs" }));
     expect(screen.queryByText("+ Add expense")).toBeNull();
     expect(screen.queryByTitle("Edit expense")).toBeNull();
     expect(screen.queryByTitle("Delete expense")).toBeNull();
@@ -164,6 +165,7 @@ describe("TripView", () => {
 
     renderView(fixture(), true);
     expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Costs" })); // the ledger lives on Costs
     expect(screen.getByText("+ Add expense")).toBeInTheDocument();
     expect(screen.getByTitle("Edit expense")).toBeInTheDocument();
     expect(screen.getByTitle("Delete expense")).toBeInTheDocument();
@@ -417,7 +419,8 @@ describe("TripView — Export PDF", () => {
     vi.stubGlobal("print", print);
     window.print = print;
     renderView(fixture());
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "⎙ Export PDF" })));
+    fireEvent.click(screen.getByRole("button", { name: "Trip menu" }));
+    await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: /Export PDF/ })));
     const root = document.getElementById("print-root")!;
     expect(root).not.toBeNull();
     expect(root.querySelector("img")?.getAttribute("src")).toBe("data:image/jpeg;base64,AAAA");
@@ -430,5 +433,64 @@ describe("TripView — Export PDF", () => {
     act(() => window.dispatchEvent(new Event("afterprint")));
     expect(document.getElementById("print-root")).toBeNull();
     vi.unstubAllGlobals();
+  });
+});
+
+describe("TripView — header and sections", () => {
+  it("splits the planner into Plan, Explore, Costs and Go", async () => {
+    renderView(fixture());
+    const tab = (name: string) => screen.getByRole("tab", { name });
+    // Plan: the day's timeline, not the finding tools or the ledger.
+    expect(tab("Plan")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("Museum")).toBeInTheDocument();
+    expect(screen.queryByTestId("discover-panel")).toBeNull();
+    expect(screen.queryByText("Shared ledger")).toBeNull();
+    // Explore: Discover and Ideas, with the day strip to say where adds go.
+    fireEvent.click(tab("Explore"));
+    expect(screen.getByTestId("discover-panel")).toBeInTheDocument();
+    expect(screen.getByTestId("ideas-panel")).toBeInTheDocument();
+    expect(screen.queryByText("Museum")).toBeNull();
+    expect(screen.getByRole("button", { name: /^Day 2/ })).toBeInTheDocument();
+    // Costs: the ledger, no day strip.
+    fireEvent.click(tab("Costs"));
+    expect(screen.getByText("Shared ledger")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Day 2/ })).toBeNull();
+    // Go: the travel-day card in the panel; ✕ returns to Plan.
+    await act(async () => fireEvent.click(tab("▶ Go")));
+    expect(screen.getByRole("region", { name: "Go mode" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Exit Go mode" }));
+    expect(tab("Plan")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("a stop clicked on the map brings the Plan section back", () => {
+    renderView(fixture());
+    fireEvent.click(screen.getByRole("tab", { name: "Costs" }));
+    act(() => mapProps.current.onSelectSlot("s2", 0));
+    expect(screen.getByRole("tab", { name: "Plan" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("the header carries the trip menu (with Export PDF) and the currency", () => {
+    const onSelect = vi.fn();
+    render(
+      <TripView
+        trip={fixture()}
+        rates={RATES_EUR}
+        ratesLabel="x"
+        storeLabel="local browser"
+        canEdit
+        onTripChange={vi.fn()}
+        menu={[{ label: "New trip", onSelect }, "divider", { label: "Show me around", onSelect: vi.fn() }]}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Trip menu" }));
+    // Export PDF joins the trip-level items, before the first divider.
+    const items = screen.getAllByRole("menuitem").map((m) => m.firstChild?.textContent);
+    expect(items).toEqual(["New trip", "Export PDF", "Show me around"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "New trip" }));
+    expect(onSelect).toHaveBeenCalled();
+    expect(screen.queryByRole("menu")).toBeNull();
+    const ccy = screen.getByRole("group", { name: "Currency" });
+    fireEvent.click(within(ccy).getByRole("button", { name: "USD" }));
+    expect(within(ccy).getByRole("button", { name: "USD" })).toHaveAttribute("aria-pressed", "true");
   });
 });

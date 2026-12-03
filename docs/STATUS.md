@@ -3,7 +3,7 @@
 > The only file to read when resuming. Conventions & commands: `CLAUDE.md`
 > (repo root). Full history & shipped designs: `docs/CHANGELOG.md`.
 
-## Current version: v2.13.1 — live on the deploy branch (v2 merged 2026-10-21) — 466 tests green
+## Current version: v3.0.0 — live on the deploy branch — 472 tests green
 
 Shipped: full domain model + ripple scheduler (timezone shifts, opening-hour
 checkpoints, weather badges); tri-currency with live ECB rates + fallback;
@@ -258,6 +258,37 @@ turning Live off clears it.
 - The map's leg lines still use a default time; only the track matters
   there.
 
+**v3.0.0 — Structure (journey redesign, release 1 of 5).**
+- The target journey lives in the user's doc "Wayfork — Target User Journey"
+  (claude.ai artifact 5DqwT7xCr7msG9s3wf7YWy). It holds the principles, the
+  four sections, the stages, the readiness checks and the delivery plan
+  v3.0–v3.4. The user's answers: test wording later; phones use a map
+  toggle; keep the copy-paste AI; Rome stays the example; sign-in optional
+  until sharing; plus "Back on plan" (v3.4).
+- **`ui/TripHeader.tsx`:**
+  - `TripHeader`: a trip switcher (when there are several trips), name,
+    travellers and dates; a quiet "Sign in to sync" note; currency chips;
+    Share; and a ☰ menu (`MenuItem[]`). The menu holds New trip, Plan with
+    AI or import, Trip settings, Export PDF (added by TripView before the
+    first divider), Show me around, Account / Sign in, Admin, and
+    Remove / Reset / Leave.
+  - `PlannerTabs`: Plan / Explore / Costs / ▶ Go (`data-tour="tabs"`).
+- **TripView:** the `tab` state decides what shows.
+  - Plan: the day form plus the timeline. Explore: Discover plus Ideas.
+    Costs: the ledger. Go: `GoPanel inline` (✕ returns to Plan). The day
+    strip shows except on Costs.
+  - A stop clicked on the map switches to Plan.
+  - App panels (account, admin, share, plan/import, trip form) come in
+    through `belowHeader`; the old button row and the top AuthBar are gone.
+- **SideSheet:** phones now get a full-screen planner plus a "🗺 Map / ☰
+  Plan" toggle (the planner stays mounted). `useSheet()` gives
+  `{inset, phone, showMap}`, and `focusOnMap` calls `showMap`. Desktop's
+  collapse tab sits outside the panel's edge (it used to cover the ☰ menu).
+  The phone inset is 0 because the map is all or nothing.
+- **TripMap on phones:** a "◫ Layers" button folds 3D / theme / Live /
+  Legend, there are no zoom buttons (pinch), and the legend starts closed.
+- Tour step 3 is now "Four sections" (the tabs).
+
 **v2.13.1 — photos in Ideas.** Wikivoyage listings' `image=` / `wikidata=` /
 `wikipedia=` fields feed `fetchPoiPhotos` (now taking any `PhotoSource`, with
 Wikidata/Wikipedia lookups chunked by 50). The user reported no pictures in
@@ -366,12 +397,20 @@ cached v1 client keeps unknown keys, so it can't corrupt v2 trips, and any
 unplaced slot it adds is repaired on the next v2 read. The `v2/` preview is
 retired: deploy.yml publishes the deploy branch only.
 
-## NEXT TASK — the user's large usability iteration
+## NEXT TASK — v3.1 "Edit in place" (journey release 2 of 5)
 
-The user (2026-11-10) checked the v2.13 features: the page looks good but is
-a bit crowded on mobile, and the usability problems remain. They are
-collecting all of them for one large iteration; wait for their list. Go mode
-was confirmed working on the user's phone in two browsers (2026-11-16).
+Per the journey doc's Delivery section:
+- remove the Edit / Done mode (editors always edit; viewers never see the
+  controls);
+- "Add stop" lines between stops;
+- a row menu (⋯) replacing the per-row ✎ ↑ ↓ ✕ + option 🚆 buttons;
+- drag-to-reorder stops;
+- tap-the-map-to-add for editors at any time (needs a short confirm);
+- empty states everywhere (Explore with no results, a day with only its
+  start, Costs with no expenses).
+
+The user skipped the baseline usability test (2026-12-03). The user's own
+usability list was promised; fold it in when it arrives.
 
 ## Open items
 - Admin panel: re-test live after the v1.0.1 CORS fix (magic-link sign-in

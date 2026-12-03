@@ -6,6 +6,19 @@
 
 ## Session history
 
+- **v3.0.0** — Structure: trip header with ☰ menu, Plan / Explore / Costs /
+  Go tabs, and a phone layout with a full-screen planner and a Map toggle.
+  - `TripHeader` + `PlannerTabs`.
+  - TripView sections, with `belowHeader` panels from the app shell.
+  - `SideSheet` rewritten for phones (`useSheet`).
+  - TripMap "Layers" on phones.
+  - `GoPanel inline`.
+  - Bugs caught in the browser check: the desktop collapse button covered
+    the ☰ menu; the phone map opened at world zoom (inset counted the
+    hidden planner).
+  - Tests: 466 → 472. Playwright: plan / menu / explore / costs at
+    1440×900 and 390×844, plus the phone map with Layers open.
+
 - **v2.13.1** — Photos in the Ideas panel.
   - `Idea.image` / `wikidata` / `wikipedia` are read from the listing
     templates, and `IdeasPanel` looks them up via `fetchPoiPhotos`.

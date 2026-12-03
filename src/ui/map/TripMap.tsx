@@ -31,7 +31,7 @@ import type { ReachBand, ReachMode } from "../../domain/reach";
 import { fetchRoute } from "../../domain/route";
 import { fetchTransitPlan, type TransitPlanOptions } from "../../domain/transit";
 import type { CurrencyCode, Place, Trip } from "../../domain/types";
-import { useSheetInset } from "../SideSheet";
+import { useSheet } from "../SideSheet";
 import { DeparturesBoard } from "./DeparturesBoard";
 import { MapSearch } from "./MapSearch";
 import { setSnapshotter } from "./snapshot";
@@ -193,7 +193,9 @@ function LegendRow({ label, children }: { label: string; children: React.ReactNo
 
 export default function TripMap(props: TripMapProps) {
   const { trip, dayIdx, activeVariants, rates, ccy, focus = null, discover = null, reach = null } = props;
-  const inset = useSheetInset();
+  const { inset, phone } = useSheet();
+  // Phones: the toolbar folds into one "Layers" button (pinch zooms).
+  const [layersOpen, setLayersOpen] = useState(false);
   const elRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const [failed, setFailed] = useState(false);
@@ -227,7 +229,9 @@ export default function TripMap(props: TripMapProps) {
   };
   const selectVehicleRef = useRef(selectVehicle);
   selectVehicleRef.current = selectVehicle;
-  const [legendOpen, setLegendOpen] = useState(() => readPref("wayfork.mapLegend", true));
+  const [legendOpen, setLegendOpen] = useState(() =>
+    readPref("wayfork.mapLegend", !(typeof window !== "undefined" && window.matchMedia?.("(max-width: 1023px)").matches))
+  );
   useEffect(() => writePref("wayfork.mapLegend", legendOpen), [legendOpen]);
   // The tapped stop and its departures board (see DeparturesBoard).
   const [selectedStop, setSelectedStop] = useState<TransitStop | null>(null);
@@ -902,13 +906,28 @@ export default function TripMap(props: TripMapProps) {
             </button>
           ))}
         </div>
-        <div className="flex gap-1.5">
-          <button onClick={() => mapRef.current?.zoomOut()} aria-label="Zoom out" title="Zoom out" className="w-8 h-8 rounded-lg font-bold" style={btn()}>
-            −
+        {phone && (
+          <button
+            onClick={() => setLayersOpen((o) => !o)}
+            aria-expanded={layersOpen}
+            className="h-8 px-2.5 rounded-lg text-xs font-bold self-start"
+            style={btn(layersOpen || live)}
+          >
+            ◫ Layers {layersOpen ? "▴" : "▾"}
           </button>
-          <button onClick={() => mapRef.current?.zoomIn()} aria-label="Zoom in" title="Zoom in" className="w-8 h-8 rounded-lg font-bold" style={btn()}>
-            +
-          </button>
+        )}
+        {(!phone || layersOpen) && (
+        <div className="flex gap-1.5 flex-wrap">
+          {!phone && (
+            <>
+              <button onClick={() => mapRef.current?.zoomOut()} aria-label="Zoom out" title="Zoom out" className="w-8 h-8 rounded-lg font-bold" style={btn()}>
+                −
+              </button>
+              <button onClick={() => mapRef.current?.zoomIn()} aria-label="Zoom in" title="Zoom in" className="w-8 h-8 rounded-lg font-bold" style={btn()}>
+                +
+              </button>
+            </>
+          )}
           <button onClick={() => setIs3d((v) => !v)} aria-pressed={is3d} title="Tilt the map (3D buildings)" className="h-8 px-2 rounded-lg text-xs font-bold" style={btn(is3d)}>
             3D
           </button>
@@ -925,7 +944,13 @@ export default function TripMap(props: TripMapProps) {
           >
             🚋 Live<span className="hidden sm:inline"> transit</span>
           </button>
+          {phone && !legendOpen && (
+            <button onClick={() => setLegendOpen(true)} className="h-8 px-2 rounded-lg text-xs font-bold" style={btn()}>
+              Legend
+            </button>
+          )}
         </div>
+        )}
         {live && liveStatus && !liveStatus.endsWith(" live") && (
           <div className="text-[11px] px-2 py-1 rounded-md self-start" style={{ background: chip, color: btn().color }}>
             {liveStatus}
@@ -1038,7 +1063,7 @@ export default function TripMap(props: TripMapProps) {
               </LegendRow>
             )}
           </div>
-        ) : (
+        ) : phone ? null : (
           <button
             onClick={() => setLegendOpen(true)}
             aria-label="Show legend"

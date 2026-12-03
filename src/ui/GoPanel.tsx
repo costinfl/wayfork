@@ -9,6 +9,7 @@ import type { ScheduleRow } from "../domain/schedule";
 import { fmtTime } from "../domain/time";
 import type { Day } from "../domain/types";
 import { stopTime } from "./map/VehicleCard";
+import { useSheet } from "./SideSheet";
 import { C, STEP_ICON } from "./theme";
 
 // Go mode for the travel day: what the plan says is happening now, what's
@@ -29,13 +30,17 @@ export function GoPanel({
   rows,
   onPosition,
   onClose,
+  inline = false,
 }: {
   day: Day;
   dayLabel: string;
   rows: ScheduleRow[];
   onPosition: (me: Me | null) => void;
   onClose: () => void;
+  // In the planner's Go tab (true), or floating over the map (false).
+  inline?: boolean;
 }) {
+  const sheet = useSheet();
   const timeline = useMemo(() => dayTimeline(rows), [rows]);
   const anchor = day.slots[0]?.place ?? day.location ?? null;
 
@@ -122,11 +127,15 @@ export function GoPanel({
 
   // Body-level: the sheet it's opened from is transformed (drag/snap), which
   // would make `fixed` relative to the sheet instead of the screen.
-  return createPortal(
+  const card = (
     <div
-      role="dialog"
+      role={inline ? "region" : "dialog"}
       aria-label="Go mode"
-      className="fixed z-50 left-3 right-3 top-3 lg:right-auto lg:top-auto lg:bottom-12 lg:w-[380px] rounded-xl p-3 text-sm shadow-2xl"
+      className={
+        inline
+          ? "rounded-xl p-3 text-sm mb-4"
+          : "fixed z-50 left-3 right-3 top-3 lg:right-auto lg:top-auto lg:bottom-12 lg:w-[380px] rounded-xl p-3 text-sm shadow-2xl"
+      }
       style={{ background: C.card, color: C.ink, border: `2px solid ${C.line}` }}
     >
       <div className="flex items-center gap-2 mb-1.5">
@@ -135,6 +144,11 @@ export function GoPanel({
           {fmtTime(((shown % 1440) + 1440) % 1440)} local
         </span>
         <span className="flex-1" />
+        {inline && sheet.phone && (
+          <button onClick={sheet.showMap} className="px-2 py-0.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.line}`, color: C.line }}>
+            🗺 Show on map
+          </button>
+        )}
         <button onClick={onClose} aria-label="Exit Go mode" className="px-1" style={{ color: C.sub }}>
           ✕
         </button>
@@ -255,7 +269,7 @@ export function GoPanel({
         )}
         {loc === "unavailable" && <span style={{ color: C.amber }}>Your location isn't available right now.</span>}
       </div>
-    </div>,
-    document.body
+    </div>
   );
+  return inline ? card : createPortal(card, document.body);
 }

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { TRIPS } from "../data";
 import { createLocalStorageStore } from "../data/localStorageStore";
 import { mergeWithBuiltins, migrateLocalTrips, TripConflictError, tripsEqual } from "../data/repository";
@@ -91,7 +91,8 @@ import { VariantForm } from "./VariantForm";
 import { WeatherBadge } from "./WeatherBadge";
 import type { MapFocus, ReachOverlay } from "./map/TripMap";
 import type { UseTripRequest } from "./map/VehicleCard";
-import { SideSheet } from "./SideSheet";
+import { SideSheet, useSheet } from "./SideSheet";
+import { PlannerTabs, TripHeader, type MenuItem, type PlannerTab } from "./TripHeader";
 
 // MapLibre + its CSS load with the map chunk only (kept out of the entry
 // bundle). See map/TripMap.tsx.
@@ -99,7 +100,6 @@ const TripMap = lazy(() => import("./map/TripMap"));
 
 // Reactive media query — drives the timeline/map two-column split. Guards
 // against environments without matchMedia (jsdom).
-const CCY_VIEWS: CurrencyView[] = ["home", "local", "intl"];
 
 // Save every v1 original kept by the migration pass as one JSON file.
 function downloadV1Backups() {
@@ -644,24 +644,13 @@ export default function WayforkApp({ deps = {} }: { deps?: WayforkDeps } = {}) {
   };
 
   const [adminOpen, setAdminOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const isAdmin =
     !!session && (session.user.email ?? "").toLowerCase() === ADMIN_EMAIL.toLowerCase();
 
   return (
     <SideSheet>
       <div>
-        {AUTH && (
-          <AuthBar
-            session={session}
-            onSignIn={signIn}
-            onSignOut={signOut}
-            isAdmin={isAdmin}
-            onAdmin={() => setAdminOpen((o) => !o)}
-          />
-        )}
-        {isAdmin && adminOpen && session && (
-          <AdminPanel session={session} onClose={() => setAdminOpen(false)} />
-        )}
         {migratable.length > 0 && (
           <MigrationBanner
             trips={migratable}
@@ -717,133 +706,6 @@ export default function WayforkApp({ deps = {} }: { deps?: WayforkDeps } = {}) {
           />
         )}
         {touring && <Tour onClose={endTour} />}
-        <div className="mb-4 flex justify-end gap-2 flex-wrap">
-          {allTrips.length > 1 && (
-            <select
-              value={uidOf(trip)}
-              onChange={(e) => setTripUid(e.target.value)}
-              className="rounded-lg px-3 py-1.5 text-sm font-semibold"
-              style={{ border: `1px solid ${C.border}`, background: C.card, color: C.ink }}
-            >
-              {allTrips.map((t) => {
-                const stored = storedTrips.some((s) => s.id === t.id);
-                const builtin = TRIPS.some((b) => b.id === t.id);
-                return (
-                  <option key={uidOf(t)} value={uidOf(t)}>
-                    {t.name}
-                    {stored ? (builtin ? " (edited example)" : " (uploaded)") : builtin ? " (example)" : ""}
-                  </option>
-                );
-              })}
-            </select>
-          )}
-          {isStored && !isSharedWithMe && (
-            <button
-              onClick={removeCurrentTrip}
-              title={isOverride ? "Reset to the built-in version" : "Remove this uploaded trip"}
-              className="px-3 py-1.5 rounded-lg text-sm font-semibold"
-              style={{ border: `1px solid ${C.border}`, background: C.card, color: C.red }}
-            >
-              {isOverride ? "↺" : "✕"}
-            </button>
-          )}
-          {isSharedWithMe && (
-            <button
-              onClick={leaveTrip}
-              title="Leave this shared trip"
-              className="px-3 py-1.5 rounded-lg text-sm font-semibold"
-              style={{ border: `1px solid ${C.border}`, background: C.card, color: C.red }}
-            >
-              Leave
-            </button>
-          )}
-          {canShare && (
-            <button
-              onClick={() => (shareOpen ? setShareOpen(false) : openShare())}
-              title="Invite people to plan this trip with you"
-              className="px-3 py-1.5 rounded-lg text-sm font-semibold"
-              style={{
-                border: `1px solid ${shareOpen ? C.line : C.border}`,
-                background: shareOpen ? C.lineSoft : C.card,
-                color: C.line,
-              }}
-            >
-              Share
-            </button>
-          )}
-          {canEdit && (
-            <button
-              onClick={() => setTripForm(tripForm === "settings" ? null : "settings")}
-              title="Trip settings (name, currencies, participants)"
-              className="px-3 py-1.5 rounded-lg text-sm font-semibold"
-              style={{
-                border: `1px solid ${tripForm === "settings" ? C.line : C.border}`,
-                background: tripForm === "settings" ? C.lineSoft : C.card,
-                color: C.sub,
-              }}
-            >
-              ⚙
-            </button>
-          )}
-          <button
-            onClick={() => setTouring(true)}
-            title="Show me around"
-            aria-label="Show me around"
-            className="px-3 py-1.5 rounded-lg text-sm font-semibold"
-            style={{ border: `1px solid ${C.border}`, background: C.card, color: C.sub }}
-          >
-            ?
-          </button>
-          <button
-            onClick={() => setTripForm(tripForm === "new" ? null : "new")}
-            className="px-3 py-1.5 rounded-lg text-sm font-semibold"
-            style={{
-              border: `1px solid ${tripForm === "new" ? C.line : C.border}`,
-              background: tripForm === "new" ? C.lineSoft : C.card,
-              color: C.line,
-            }}
-          >
-            + New trip
-          </button>
-          <button
-            onClick={() => setUploadOpen((o) => !o)}
-            className="px-3 py-1.5 rounded-lg text-sm font-semibold"
-            style={{
-              border: `1px solid ${uploadOpen ? C.line : C.border}`,
-              background: uploadOpen ? C.lineSoft : C.card,
-              color: C.line,
-            }}
-          >
-            + Add trip
-          </button>
-        </div>
-        {shareOpen && canShare && (
-          <SharePanel
-            tripName={trip.name}
-            invites={tripInvites}
-            members={members}
-            busy={shareBusy}
-            error={shareError}
-            onInvite={inviteToTrip}
-            onRevoke={revokeInvite}
-            onRemoveMember={removeMember}
-            onClose={() => setShareOpen(false)}
-          />
-        )}
-        {uploadOpen && (
-          <>
-            <PlanTripForm onCreate={createScaffold} />
-            <UploadTrip onLoaded={addTrip} />
-          </>
-        )}
-        {tripForm !== null && (
-          <TripForm
-            key={`${tripForm}-${uidOf(trip)}`}
-            initial={tripForm === "settings" ? trip : null}
-            onSave={saveTripForm}
-            onCancel={() => setTripForm(null)}
-          />
-        )}
         <TripView
           key={uidOf(trip)}
           trip={trip}
@@ -852,6 +714,130 @@ export default function WayforkApp({ deps = {} }: { deps?: WayforkDeps } = {}) {
           storeLabel={storeLabel}
           canEdit={canEdit}
           onTripChange={saveTrip}
+          switcher={
+            allTrips.length > 1 ? (
+              <select
+                value={uidOf(trip)}
+                onChange={(e) => setTripUid(e.target.value)}
+                aria-label="Switch trip"
+                className="rounded-md px-1.5 py-0.5 text-xs font-semibold max-w-full"
+                style={{ border: `1px solid ${C.border}`, background: C.card, color: C.line }}
+              >
+                {allTrips.map((t) => {
+                  const stored = storedTrips.some((s) => s.id === t.id);
+                  const builtin = TRIPS.some((b) => b.id === t.id);
+                  return (
+                    <option key={uidOf(t)} value={uidOf(t)}>
+                      {t.name}
+                      {stored ? (builtin ? " (edited example)" : " (uploaded)") : builtin ? " (example)" : ""}
+                    </option>
+                  );
+                })}
+              </select>
+            ) : undefined
+          }
+          onShare={canShare ? () => (shareOpen ? setShareOpen(false) : openShare()) : undefined}
+          shareActive={shareOpen}
+          note={
+            AUTH && !session ? (
+              <>
+                Saved in this browser ·{" "}
+                <button onClick={() => setAccountOpen(true)} className="underline" style={{ color: C.line }}>
+                  Sign in to sync
+                </button>
+              </>
+            ) : undefined
+          }
+          menu={[
+            { label: "New trip", hint: "Start from a blank trip", onSelect: () => setTripForm("new") },
+            {
+              label: "Plan with AI or import",
+              hint: "Draft the days with an AI, or load a trip file",
+              onSelect: () => setUploadOpen(true),
+            },
+            ...(canEdit ? [{ label: "Trip settings", hint: "Name, currencies, travellers", onSelect: () => setTripForm("settings") }] : []),
+            // (Export PDF is added here by the trip view.)
+            "divider" as const,
+            { label: "Show me around", onSelect: () => setTouring(true) },
+            ...(AUTH
+              ? [
+                  session
+                    ? { label: "Account", hint: session.user.email ?? undefined, onSelect: () => setAccountOpen(true) }
+                    : { label: "Sign in to sync", hint: "Keep trips on every device; needed to share", onSelect: () => setAccountOpen(true) },
+                ]
+              : []),
+            ...(isAdmin ? [{ label: "Admin", onSelect: () => setAdminOpen((o) => !o) }] : []),
+            ...(isStored && !isSharedWithMe
+              ? [
+                  "divider" as const,
+                  {
+                    label: isOverride ? "Reset to the example" : "Remove this trip",
+                    tone: "danger" as const,
+                    onSelect: removeCurrentTrip,
+                  },
+                ]
+              : []),
+            ...(isSharedWithMe ? ["divider" as const, { label: "Leave this trip", tone: "danger" as const, onSelect: leaveTrip }] : []),
+          ]}
+          belowHeader={
+            <>
+              {AUTH && accountOpen && (
+                <div className="relative">
+                  <AuthBar
+                    session={session}
+                    onSignIn={signIn}
+                    onSignOut={signOut}
+                    isAdmin={isAdmin}
+                    onAdmin={() => setAdminOpen((o) => !o)}
+                  />
+                  <button
+                    onClick={() => setAccountOpen(false)}
+                    aria-label="Close account"
+                    className="absolute top-2 right-2 px-1 text-sm"
+                    style={{ color: C.sub }}
+                  >
+                    ✕
+                  </button>
+                </div>
+              )}
+              {isAdmin && adminOpen && session && <AdminPanel session={session} onClose={() => setAdminOpen(false)} />}
+              {shareOpen && canShare && (
+                <SharePanel
+                  tripName={trip.name}
+                  invites={tripInvites}
+                  members={members}
+                  busy={shareBusy}
+                  error={shareError}
+                  onInvite={inviteToTrip}
+                  onRevoke={revokeInvite}
+                  onRemoveMember={removeMember}
+                  onClose={() => setShareOpen(false)}
+                />
+              )}
+              {uploadOpen && (
+                <div className="relative">
+                  <button
+                    onClick={() => setUploadOpen(false)}
+                    aria-label="Close planning and import"
+                    className="absolute top-2 right-2 px-1 text-sm z-10"
+                    style={{ color: C.sub }}
+                  >
+                    ✕
+                  </button>
+                  <PlanTripForm onCreate={createScaffold} />
+                  <UploadTrip onLoaded={addTrip} />
+                </div>
+              )}
+              {tripForm !== null && (
+                <TripForm
+                  key={`${tripForm}-${uidOf(trip)}`}
+                  initial={tripForm === "settings" ? trip : null}
+                  onSave={saveTripForm}
+                  onCancel={() => setTripForm(null)}
+                />
+              )}
+            </>
+          }
         />
       </div>
     </SideSheet>
@@ -866,6 +852,12 @@ export function TripView({
   storeLabel,
   canEdit,
   onTripChange,
+  menu = [],
+  switcher,
+  onShare,
+  shareActive,
+  note,
+  belowHeader,
 }: {
   trip: Trip;
   rates: RateMatrix;
@@ -873,7 +865,17 @@ export function TripView({
   storeLabel: string;
   canEdit: boolean;
   onTripChange: (next: Trip) => void;
+  // From the app shell: trip-level menu items, the trip picker, Share, a
+  // quiet note under the title, and panels opened from the menu.
+  menu?: (MenuItem | "divider")[];
+  switcher?: ReactNode;
+  onShare?: () => void;
+  shareActive?: boolean;
+  note?: ReactNode;
+  belowHeader?: ReactNode;
 }) {
+  const [tab, setTab] = useState<PlannerTab>("plan");
+  const sheet = useSheet();
   const [dayIdx, setDayIdx] = useState(0);
   const day = trip.days[dayIdx] ?? trip.days[0];
 
@@ -954,8 +956,7 @@ export function TripView({
 
   // Itinerary CRUD state.
   const [editMode, setEditMode] = useState(false);
-  // Go mode (the travel day): its panel, and the shared position, if any.
-  const [going, setGoing] = useState(false);
+  // Go (the travel day): the position the traveller shares, if any.
   const [me, setMe] = useState<Me | null>(null);
   const [slotForm, setSlotForm] = useState<"new" | ItinerarySlot | null>(null);
   const [variantForm, setVariantForm] = useState<{ slotId: string; variant: VariantNode | null } | null>(null);
@@ -964,12 +965,15 @@ export function TripView({
   // The trip map behind the planner sheet: focus requests fly it to a slot's
   // stop or a variant's track; clicking a stop brings its slot into view here.
   const [mapFocus, setMapFocus] = useState<MapFocus | null>(null);
-  const focusOnMap = (slotId: string, variantId?: string) =>
+  const focusOnMap = (slotId: string, variantId?: string) => {
     setMapFocus((f) => ({ slotId, variantId, nonce: (f?.nonce ?? 0) + 1 }));
+    sheet.showMap(); // phones: the map comes forward
+  };
   const focusVariant = (slotId: string, variantId: string) => focusOnMap(slotId, variantId);
   const selectSlotFromMap = (slotId: string, idx: number) => {
     setDayIdx(idx);
-    focusOnMap(slotId);
+    setTab("plan");
+    setMapFocus((f) => ({ slotId, nonce: (f?.nonce ?? 0) + 1 }));
     setTimeout(() => document.getElementById(`slot-${slotId}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
   };
 
@@ -1211,60 +1215,40 @@ export function TripView({
 
   return (
     <>
-      {/* Header */}
-      <header className="mb-6">
-        <div className="flex items-center justify-between flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-bold tracking-widest uppercase" style={{ color: C.line }}>
-              Wayfork
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight">{trip.name}</h1>
-            <div className="text-sm" style={{ color: C.sub }}>
-              {trip.participants.map((p) => p.name).join(" · ")} — {dateRange}
-            </div>
-          </div>
-          <button
-            onClick={() => void exportPdf()}
-            disabled={!!printing}
-            title="Print the whole trip, or save it as a PDF"
-            className="px-3 py-1.5 rounded-lg text-sm font-semibold ml-auto"
-            style={{ border: `1px solid ${C.border}`, background: C.card, color: C.line }}
-          >
-            ⎙ Export PDF
-          </button>
-          {printing && (
-            <PrintTrip
-              trip={trip}
-              activeVariants={activeVariants}
-              dayStarts={dayStarts}
-              rates={rates}
-              ccy={viewCcy}
-              balances={balances}
-              txns={txns}
-              mapImage={printing.mapImage}
-            />
-          )}
-          {/* Tri-currency toggle */}
-          <div className="flex rounded-lg overflow-hidden" style={{ border: `1px solid ${C.border}` }}>
-            {CCY_VIEWS.map((k) => (
-              <button
-                key={k}
-                onClick={() => setCcyView(k)}
-                className="px-3 py-1.5 text-sm font-semibold"
-                style={{
-                  background: ccyView === k ? C.ink : C.card,
-                  color: ccyView === k ? C.card : C.sub,
-                }}
-              >
-                {trip.currencies[k]}
-              </button>
-            ))}
-          </div>
-        </div>
-      </header>
+      <TripHeader
+        trip={trip}
+        dateRange={dateRange}
+        switcher={switcher}
+        ccyView={ccyView}
+        onCcyView={setCcyView}
+        onShare={onShare}
+        shareActive={shareActive}
+        note={note}
+        menu={(() => {
+          // Export PDF joins the trip-level items, before the first divider.
+          const cut = menu.indexOf("divider");
+          const at = cut < 0 ? menu.length : cut;
+          const pdf: MenuItem = { label: "Export PDF", hint: "Print or save the whole trip", onSelect: () => void exportPdf() };
+          return [...menu.slice(0, at), pdf, ...menu.slice(at)];
+        })()}
+      />
+      {printing && (
+        <PrintTrip
+          trip={trip}
+          activeVariants={activeVariants}
+          dayStarts={dayStarts}
+          rates={rates}
+          ccy={viewCcy}
+          balances={balances}
+          txns={txns}
+          mapImage={printing.mapImage}
+        />
+      )}
+      {belowHeader}
+      <PlannerTabs tab={tab} onTab={setTab} />
 
       {/* Day tabs */}
-      {(trip.days.length > 1 || editMode) && (
+      {tab !== "costs" && (trip.days.length > 1 || editMode) && (
         <div className="flex gap-2 mb-4 flex-wrap items-center">
           {trip.days.map((d, i) => (
             <button
@@ -1313,7 +1297,7 @@ export function TripView({
           )}
         </div>
       )}
-      {editMode && dayForm !== null && (
+      {tab === "plan" && editMode && dayForm !== null && (
         <DayForm
           key={dayForm === "new" ? "new" : dayForm.id}
           trip={trip}
@@ -1373,6 +1357,7 @@ export function TripView({
         </div>
       )}
 
+      {tab === "explore" && (
       <div className="mb-6">
         <DiscoverPanel
           day={day}
@@ -1395,6 +1380,10 @@ export function TripView({
           }
         />
         <IdeasPanel day={day} canEdit={canEdit} onAdd={addPoiSlot} />
+      </div>
+      )}
+      {tab === "plan" && (
+      <div className="mb-6">
       <section className="rounded-xl p-4" style={{ background: C.card, border: `1px solid ${C.border}` }}>
         <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
           <h2 className="font-bold flex items-center gap-2 flex-wrap">
@@ -1402,31 +1391,6 @@ export function TripView({
             {dayWeather && <WeatherBadge weather={dayWeather} place={day.location!.name} />}
           </h2>
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => setGoing((g) => !g)}
-              aria-pressed={going}
-              title="Travel day: what's now, what's next, live departures"
-              className="px-3 py-1 rounded-lg text-sm font-semibold"
-              style={{
-                border: `1px solid ${C.line}`,
-                background: going ? C.line : C.lineSoft,
-                color: going ? C.onLine : C.line,
-              }}
-            >
-              ▶ Go
-            </button>
-            {going && (
-              <GoPanel
-                day={day}
-                dayLabel={`Day ${dayIdx + 1}`}
-                rows={schedule}
-                onPosition={setMe}
-                onClose={() => {
-                  setGoing(false);
-                  setMe(null);
-                }}
-              />
-            )}
             {canEdit && (
               <button
                 onClick={() => {
@@ -1773,8 +1737,10 @@ export function TripView({
         </p>
       </section>
       </div>
+      )}
 
       {/* Ledger */}
+      {tab === "costs" && (
       <section className="rounded-xl p-4" style={{ background: C.card, border: `1px solid ${C.border}` }}>
         <div className="flex items-center justify-between mb-3">
           <h2 className="font-bold">Shared ledger</h2>
@@ -1905,6 +1871,18 @@ export function TripView({
           Balances cover paid expenses only; active variant costs are projected and split equally once spent. Rates: {ratesLabel} (EUR pivot). Storage: {storeLabel}.
         </p>
       </section>
+      )}
+
+      {tab === "go" && (
+        <GoPanel
+          inline
+          day={day}
+          dayLabel={`Day ${dayIdx + 1}`}
+          rows={schedule}
+          onPosition={setMe}
+          onClose={() => setTab("plan")}
+        />
+      )}
     </>
   );
 }

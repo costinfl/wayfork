@@ -3,7 +3,7 @@ import { nextStep, TOUR_STEPS } from "./tour";
 
 describe("tour", () => {
   it("walks the steps in order", () => {
-    expect(TOUR_STEPS.map((s) => s.anchor)).toEqual(["stop", "options", "totals", "map", "edit"]);
+    expect(TOUR_STEPS.map((s) => s.anchor)).toEqual(["stop", "options", "tabs", "map", "edit"]);
     const all = () => true;
     expect(nextStep(TOUR_STEPS, -1, 1, all)).toBe(0);
     expect(nextStep(TOUR_STEPS, 4, 1, all)).toBeNull();

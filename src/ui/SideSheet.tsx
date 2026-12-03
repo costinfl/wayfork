@@ -1,29 +1,33 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { C } from "./theme";
 
 // The map-first canvas: the trip map fills the viewport (TripMap renders into
-// a body-level layer) and the planning UI — timeline, variants, ledger, forms —
-// lives in this sheet floating over it. Desktop: a panel docked right that
-// collapses to a tab. Mobile: a bottom sheet with three snap heights (peek /
-// half / full), dragged by its handle or tapped to cycle.
+// a body-level layer) and the planning UI — timeline, options, costs, forms —
+// lives in this sheet over it. Desktop: a panel docked right that collapses
+// to a tab. Phones: the planner fills the screen and the map is a full-screen
+// toggle ("Map" / "Plan"), so panning the map never fights scrolling the page.
 //
 // The sheet publishes how much of the viewport it covers so the map can keep
-// fitted content out from under it (camera padding).
+// fitted content out from under it (camera padding), and lets the planner
+// bring the map forward on phones (e.g. "show on map").
 
 export interface SheetInset {
   right: number; // px covered on the right (desktop panel)
-  bottom: number; // px covered at the bottom (mobile sheet)
+  bottom: number; // px covered at the bottom (0: on phones the map is all or nothing)
 }
 
-const SheetInsetContext = createContext<SheetInset>({ right: 0, bottom: 0 });
-export const useSheetInset = () => useContext(SheetInsetContext);
+interface SheetApi {
+  inset: SheetInset;
+  phone: boolean;
+  showMap: () => void; // phones: bring the map forward (desktop: no-op)
+}
+
+const SheetContext = createContext<SheetApi>({ inset: { right: 0, bottom: 0 }, phone: false, showMap: () => {} });
+export const useSheetInset = () => useContext(SheetContext).inset;
+export const useSheet = () => useContext(SheetContext);
 
 const DESKTOP_WIDTH = 460;
 const GUTTER = 12;
-type Snap = "peek" | "half" | "full";
-const SNAP_ORDER: Snap[] = ["peek", "half", "full"];
-const snapHeight = (snap: Snap, vh: number) =>
-  snap === "peek" ? 132 : snap === "half" ? Math.round(vh * 0.5) : Math.round(vh * 0.92);
 
 function useIsDesktop(): boolean {
   const query = "(min-width: 1024px)";
@@ -42,57 +46,15 @@ function useIsDesktop(): boolean {
   return matches;
 }
 
-function useViewportHeight(): number {
-  const [vh, setVh] = useState(() => (typeof window !== "undefined" ? window.innerHeight : 800));
-  useEffect(() => {
-    const onResize = () => setVh(window.innerHeight);
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
-  return vh;
-}
-
 export function SideSheet({ children }: { children: ReactNode }) {
   const desktop = useIsDesktop();
-  const vh = useViewportHeight();
-  const [open, setOpen] = useState(true);
-  const [snap, setSnap] = useState<Snap>("half");
-  // Live drag height (mobile), null when not dragging.
-  const [dragH, setDragH] = useState<number | null>(null);
-  const drag = useRef<{ y0: number; h0: number; moved: boolean } | null>(null);
+  const [open, setOpen] = useState(true); // desktop: panel shown
+  const [mapView, setMapView] = useState(false); // phones: the map is in front
 
-  const mobileH = dragH ?? snapHeight(snap, vh);
   const inset: SheetInset = desktop
     ? { right: open ? DESKTOP_WIDTH + GUTTER * 2 : 0, bottom: 0 }
-    : { right: 0, bottom: mobileH };
-
-  const onPointerDown = (e: React.PointerEvent) => {
-    drag.current = { y0: e.clientY, h0: mobileH, moved: false };
-    (e.target as Element).setPointerCapture?.(e.pointerId);
-  };
-  const onPointerMove = (e: React.PointerEvent) => {
-    const d = drag.current;
-    if (!d) return;
-    const dy = d.y0 - e.clientY;
-    if (Math.abs(dy) > 4) d.moved = true;
-    if (d.moved) setDragH(Math.min(vh * 0.95, Math.max(96, d.h0 + dy)));
-  };
-  const onPointerUp = () => {
-    const d = drag.current;
-    drag.current = null;
-    if (!d) return;
-    if (!d.moved) {
-      // A tap cycles peek → half → full → peek.
-      setSnap((s) => SNAP_ORDER[(SNAP_ORDER.indexOf(s) + 1) % SNAP_ORDER.length]);
-    } else if (dragH !== null) {
-      // Snap to the nearest height.
-      const nearest = SNAP_ORDER.reduce((best, s) =>
-        Math.abs(snapHeight(s, vh) - dragH) < Math.abs(snapHeight(best, vh) - dragH) ? s : best
-      );
-      setSnap(nearest);
-    }
-    setDragH(null);
-  };
+    : { right: 0, bottom: 0 }; // phones: the map is either hidden or the whole screen
+  const api: SheetApi = { inset, phone: !desktop, showMap: () => !desktop && setMapView(true) };
 
   const surface = {
     background: C.sheet,
@@ -100,9 +62,15 @@ export function SideSheet({ children }: { children: ReactNode }) {
     boxShadow: "0 12px 40px rgba(0,0,0,0.35)",
     backdropFilter: "blur(8px)",
   };
+  const toggleStyle = {
+    zIndex: 20,
+    background: C.line,
+    color: C.onLine,
+    boxShadow: "0 6px 20px rgba(0,0,0,0.35)",
+  };
 
   return (
-    <SheetInsetContext.Provider value={inset}>
+    <SheetContext.Provider value={api}>
       {desktop ? (
         <>
           <aside
@@ -120,19 +88,28 @@ export function SideSheet({ children }: { children: ReactNode }) {
               transition: "transform 200ms ease",
             }}
           >
-            <div className="sticky top-0 flex justify-end px-2 pt-2" style={{ zIndex: 5 }}>
-              <button
-                onClick={() => setOpen(false)}
-                title="Hide the planner — show the whole map"
-                aria-label="Hide planner"
-                className="w-8 h-8 rounded-lg text-sm font-bold"
-                style={{ border: `1px solid ${C.border}`, background: C.card, color: C.sub }}
-              >
-                ⟩
-              </button>
-            </div>
-            <div className="px-4 pb-6 -mt-6">{children}</div>
+            <div className="px-4 pt-4 pb-6">{children}</div>
           </aside>
+          {open && (
+            // On the panel's outer edge, so it never covers the header's own buttons.
+            <button
+              onClick={() => setOpen(false)}
+              title="Hide the planner — show the whole map"
+              aria-label="Hide planner"
+              className="fixed w-7 h-10 rounded-l-lg text-sm font-bold"
+              style={{
+                zIndex: 10,
+                top: GUTTER + 16,
+                right: GUTTER + Math.min(DESKTOP_WIDTH, window.innerWidth - GUTTER * 2),
+                border: `1px solid ${C.border}`,
+                borderRight: "none",
+                background: C.card,
+                color: C.sub,
+              }}
+            >
+              ⟩
+            </button>
+          )}
           {!open && (
             <button
               onClick={() => setOpen(true)}
@@ -144,37 +121,25 @@ export function SideSheet({ children }: { children: ReactNode }) {
           )}
         </>
       ) : (
-        <aside
-          aria-label="Trip planner"
-          className="fixed left-0 right-0 bottom-0 rounded-t-2xl flex flex-col"
-          style={{
-            ...surface,
-            zIndex: 10,
-            height: mobileH,
-            transition: dragH === null ? "height 180ms ease" : "none",
-          }}
-        >
-          <div
-            role="button"
-            aria-label="Resize planner"
-            tabIndex={0}
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={onPointerUp}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                setSnap((s) => SNAP_ORDER[(SNAP_ORDER.indexOf(s) + 1) % SNAP_ORDER.length]);
-              }
-            }}
-            className="flex justify-center py-2.5 shrink-0"
-            style={{ touchAction: "none", cursor: "grab" }}
+        <>
+          {/* Kept mounted while the map is in front, so the planner keeps its state. */}
+          <aside
+            aria-label="Trip planner"
+            aria-hidden={mapView}
+            className="fixed inset-0 overflow-y-auto"
+            style={{ ...surface, zIndex: 10, visibility: mapView ? "hidden" : "visible" }}
           >
-            <span className="block w-10 h-1.5 rounded-full" style={{ background: C.ghost }} />
-          </div>
-          <div className="overflow-y-auto px-4 pb-6 flex-1">{children}</div>
-        </aside>
+            <div className="px-4 pt-3 pb-24">{children}</div>
+          </aside>
+          <button
+            onClick={() => setMapView((m) => !m)}
+            className="fixed bottom-14 left-1/2 -translate-x-1/2 px-5 py-2.5 rounded-full text-sm font-bold"
+            style={toggleStyle}
+          >
+            {mapView ? "☰ Plan" : "🗺 Map"}
+          </button>
+        </>
       )}
-    </SheetInsetContext.Provider>
+    </SheetContext.Provider>
   );
 }

@@ -20,9 +20,9 @@ export const TOUR_STEPS: TourStep[] = [
     body: "A stop can have several options — metro or taxi, museum or park. Click one to make it the plan.",
   },
   {
-    anchor: "totals",
-    title: "Everything follows",
-    body: "Pick another option and every later time, the checkpoint buffers and the costs here recalculate.",
+    anchor: "tabs",
+    title: "Four sections",
+    body: "Plan your days here; Explore finds places to add; Costs shows totals and who owes whom; Go guides you on the day.",
   },
   {
     anchor: "map",

@@ -281,7 +281,8 @@ describe("WayforkApp — first run", () => {
     fireEvent.click(screen.getByRole("button", { name: "Skip tour" }));
     expect(screen.queryByRole("dialog", { name: /^Tour:/ })).toBeNull();
     // "?" replays it.
-    fireEvent.click(screen.getByRole("button", { name: "Show me around" }));
+    fireEvent.click(screen.getByRole("button", { name: "Trip menu" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Show me around" }));
     expect(screen.getByRole("dialog", { name: "Tour: A stop in your day" })).toBeInTheDocument();
   });
 
@@ -289,7 +290,8 @@ describe("WayforkApp — first run", () => {
     localStorage.setItem("wayfork.welcomed", "1");
     renderApp();
     expect(screen.queryByRole("region", { name: "Welcome to Wayfork" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Show me around" }));
+    fireEvent.click(screen.getByRole("button", { name: "Trip menu" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Show me around" }));
     // The map is mocked out here, so its step is skipped: stop → options → totals → edit.
     const titles: string[] = [];
     for (let i = 0; i < 6; i++) {
@@ -298,7 +300,21 @@ describe("WayforkApp — first run", () => {
       titles.push(d.getAttribute("aria-label")!.replace("Tour: ", ""));
       fireEvent.click(screen.getByRole("button", { name: /^(Next|Done)$/ }));
     }
-    expect(titles).toEqual(["A stop in your day", "Options for getting there", "Everything follows", "Make it yours"]);
+    expect(titles).toEqual(["A stop in your day", "Options for getting there", "Four sections", "Make it yours"]);
+  });
+
+  it("the trip menu opens the new-trip form and the plan/import panel", () => {
+    localStorage.setItem("wayfork.welcomed", "1");
+    renderApp();
+    const menu = () => fireEvent.click(screen.getByRole("button", { name: "Trip menu" }));
+    menu();
+    fireEvent.click(screen.getByRole("menuitem", { name: /^New trip/ }));
+    expect(screen.getByRole("button", { name: /Create trip/ })).toBeInTheDocument();
+    menu();
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Plan with AI or import/ }));
+    expect(document.getElementById("upload-trip")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close planning and import" }));
+    expect(document.getElementById("upload-trip")).toBeNull();
   });
 
   it("Plan a new trip opens the planning form", () => {
