@@ -22,6 +22,7 @@ export function TripHeader({
   shareActive,
   menu,
   note,
+  readiness,
 }: {
   trip: Trip;
   dateRange: string;
@@ -32,6 +33,8 @@ export function TripHeader({
   shareActive?: boolean;
   menu: (MenuItem | "divider")[];
   note?: ReactNode; // a quiet line under the title (e.g. "Sign in to sync")
+  // What's left before the trip (badge → checklist).
+  readiness?: { open: number; onOpen: () => void; active: boolean };
 }) {
   const btn = { border: `1px solid ${C.border}`, background: C.card, color: C.line };
   return (
@@ -53,6 +56,21 @@ export function TripHeader({
             </div>
           )}
         </div>
+        {readiness && (
+          <button
+            onClick={readiness.onOpen}
+            aria-pressed={readiness.active}
+            title="What's left before the trip"
+            className="px-2.5 py-1.5 rounded-lg text-sm font-semibold shrink-0"
+            style={
+              readiness.open
+                ? { border: `1px solid ${C.amber}`, backgroundColor: C.amberBg, color: C.amber }
+                : { border: `1px solid ${C.ok}`, backgroundColor: C.okBg, color: C.ok }
+            }
+          >
+            {readiness.open ? `${readiness.open} left` : "✓ Ready"}
+          </button>
+        )}
         {onShare && (
           <button
             onClick={onShare}

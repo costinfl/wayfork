@@ -6,6 +6,18 @@
 
 ## Session history
 
+- **v3.3.0** — Readiness.
+  - `domain/readiness.ts` with its checks; the header badge and checklist
+    (each item jumps to its spot).
+  - The "How do you get here?" row prompt with Walk or drive / Transit
+    routes.
+  - Go opens automatically on the trip's dates.
+  - A false positive fixed in the browser check: a travel-home day counted
+    as empty.
+  - Tests: 481 → 490. Playwright: the Rome example reads "✓ Ready"; a fresh
+    wizard trip reads "2 left" (its explore days), with the checklist at
+    1440×900 and 390×844.
+
 - **v3.2.0** — One way in.
   - `NewTripWizard` (where → when & who → optional AI draft), landing on
     Day 1 in Explore.

@@ -3,7 +3,7 @@
 > The only file to read when resuming. Conventions & commands: `CLAUDE.md`
 > (repo root). Full history & shipped designs: `docs/CHANGELOG.md`.
 
-## Current version: v3.2.0 — live on the deploy branch — 481 tests green
+## Current version: v3.3.0 — live on the deploy branch — 490 tests green
 
 Shipped: full domain model + ripple scheduler (timezone shifts, opening-hour
 checkpoints, weather badges); tri-currency with live ECB rates + fallback;
@@ -258,6 +258,29 @@ turning Live off clears it.
 - The map's leg lines still use a default time; only the track matters
   there.
 
+**v3.3.0 — Readiness (journey release 4 of 5).**
+- **`domain/readiness.ts`:** `tripReadiness(trip, active, dayStarts,
+  {weather, suggestInvite})` gives `ReadinessItem[]`, most urgent first:
+  - checkpoint missed (blocker) or tight (warning);
+  - `no-transport`: a stop more than 200 m from the previous one whose
+    option never moves (`needsTransport` / `movesThere`);
+  - guessed places (one aggregated item);
+  - an empty day (≤ 1 stop that doesn't move: a "going home" day is not
+    empty);
+  - hints (not counted): rain ≥ 40% with ≥ 60 min of walking, and invite
+    companions.
+
+  `openCount` excludes hints. Not done: "closed at the planned time"
+  (opening hours aren't stored on stops; Discover warns at add time).
+- **Header badge** "N left" / "✓ Ready" opens a checklist under the tabs.
+  `goToItem` picks the day, then switches to Plan and focuses the stop's
+  map pin (an empty day opens Explore; invite opens Share).
+- **"How do you get here?"** (editors) in the row: "Walk or drive" adds an
+  estimated walk or drive step to the chosen option (`estimateLeg`);
+  "Transit routes" runs the existing chooser.
+- **On the trip's dates** TripView opens on Go at today's day (browser-local
+  date) unless an `initialTab` is given.
+
 **v3.2.0 — One way in (journey release 3 of 5).**
 - **New trip wizard** (`ui/NewTripWizard.tsx`), replacing `PlanTripForm`
   (deleted) and TripForm's "new" mode (TripForm is now settings only):
@@ -444,20 +467,21 @@ cached v1 client keeps unknown keys, so it can't corrupt v2 trips, and any
 unplaced slot it adds is repaired on the next v2 read. The `v2/` preview is
 retired: deploy.yml publishes the deploy branch only.
 
-## NEXT TASK — v3.3 "Readiness" (journey release 4 of 5)
+## NEXT TASK — v3.4 "Back on plan" (journey release 5 of 5)
 
-Per the journey doc:
-- a "How do you get here?" line on a stop that has no transport from the
-  previous one, with route finding (transit / walk / drive) into options;
-- a readiness badge in the trip header ("3 things left") and a checklist in
-  Plan: negative and short checkpoint buffers, estimated places, missing
-  transport, empty days, closed at the planned time, rain plus long walks
-  (a hint), nobody invited (a hint). Each item jumps to the spot. Make it a
-  pure `domain/readiness.ts`;
-- Go opens automatically on the trip's dates.
+From the journey doc's "Back on plan" section, with location on in Go:
+- **Detect:** off route (> 500 m from the current step's route and the
+  next step's start for 5 min), running late (5 min past the next start
+  and > 200 m from it), or ahead (> 15 min early, a hint).
+- **Show** a "Stick to the plan?" card offering: directions back to the
+  plan; push the rest of today by the delay (Go-only, with "Save to plan");
+  skip the next stop; keep this place (reverse-geocode → unplanned stop);
+  free time until…
+- **Spare-time suggestions:** 2–3 nearby places open now (Explore).
 
-Then v3.4 "Back on plan". The user's own usability list was promised; fold
-it in when it arrives.
+Put the detection in pure `domain/go.ts`. Thresholds are guesses to tune on
+the user's phone. The user's own usability list was promised; fold it in
+when it arrives.
 
 ## Open items
 - Admin panel: re-test live after the v1.0.1 CORS fix (magic-link sign-in

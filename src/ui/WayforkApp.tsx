@@ -27,6 +27,7 @@ import { createSupabaseStore } from "../data/supabaseStore";
 import { convert, money, RATES_EUR } from "../domain/currency";
 import type { RateMatrix } from "../domain/currency";
 import { computeBalances, settle } from "../domain/ledger";
+import { needsTransport, openCount, tripReadiness, type ReadinessItem } from "../domain/readiness";
 import {
   insertSlotAfter,
   setSlotPlace,
@@ -731,6 +732,7 @@ export default function WayforkApp({ deps = {} }: { deps?: WayforkDeps } = {}) {
           canEdit={canEdit}
           onTripChange={saveTrip}
           initialTab={landOnExplore === uidOf(trip) ? "explore" : undefined}
+          suggestInvite={!!(canShare && trip.participants.length > 1 && !members.length && !tripInvites.length)}
           switcher={
             allTrips.length > 1 ? (
               <select
@@ -870,7 +872,8 @@ export function TripView({
   shareActive,
   note,
   belowHeader,
-  initialTab = "plan",
+  initialTab,
+  suggestInvite = false,
 }: {
   trip: Trip;
   rates: RateMatrix;
@@ -887,10 +890,16 @@ export function TripView({
   note?: ReactNode;
   belowHeader?: ReactNode;
   initialTab?: PlannerTab; // a freshly created trip opens on Explore
+  suggestInvite?: boolean; // travelling with others and nobody invited yet
 }) {
-  const [tab, setTab] = useState<PlannerTab>(initialTab);
+  // On the trip's own dates it opens on Go, at today's day.
+  const todayIdx = useMemo(() => {
+    const today = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD, local
+    return trip.days.findIndex((d) => d.date === today);
+  }, [trip.days]);
+  const [tab, setTab] = useState<PlannerTab>(initialTab ?? (todayIdx >= 0 ? "go" : "plan"));
   const sheet = useSheet();
-  const [dayIdx, setDayIdx] = useState(0);
+  const [dayIdx, setDayIdx] = useState(todayIdx >= 0 && !initialTab ? todayIdx : 0);
   const day = trip.days[dayIdx] ?? trip.days[0];
 
   const [dayStarts, setDayStarts] = useState<Record<string, number>>(() =>
@@ -962,6 +971,46 @@ export function TripView({
     };
   }, [printing]);
   const balances = useMemo(() => computeBalances(trip, rates), [trip, rates]);
+
+  // Readiness: what's left before the trip, and the checklist that lists it.
+  const readiness = useMemo(
+    () => tripReadiness(trip, activeVariants, dayStarts, { weather, suggestInvite }),
+    [trip, activeVariants, dayStarts, weather, suggestInvite]
+  );
+  const [checklistOpen, setChecklistOpen] = useState(false);
+  const goToItem = (item: ReadinessItem) => {
+    if (item.kind === "invite") return onShare?.();
+    if (item.dayIdx !== null) setDayIdx(item.dayIdx);
+    setTab(item.kind === "empty-day" ? "explore" : "plan"); // an empty day is filled from Explore
+    if (item.slotId) {
+      setMapFocus((f) => ({ slotId: item.slotId!, nonce: (f?.nonce ?? 0) + 1 }));
+      setTimeout(() => document.getElementById(`slot-${item.slotId}`)?.scrollIntoView?.({ behavior: "smooth", block: "center" }), 80);
+    }
+  };
+  // "How do you get here?": add the walk or drive from the stop before to
+  // the chosen option (estimated), so the day says how you move.
+  const [wayBusy, setWayBusy] = useState<string | null>(null);
+  const addWayThere = async (slotId: string) => {
+    const idx = day.slots.findIndex((sl) => sl.id === slotId);
+    const prev = day.slots[idx - 1];
+    const slot = day.slots[idx];
+    const active = slot?.variants.find((v) => v.id === (activeVariants[slotId] ?? slot.defaultVariantId)) ?? slot?.variants[0];
+    if (!prev || !slot || !active) return;
+    setWayBusy(slotId);
+    try {
+      const leg = await estimateLeg(prev.place, slot.place);
+      const moveStep = {
+        id: newId("ms"),
+        type: leg.type,
+        label: `${leg.type === "walk" ? "Walk" : "Drive"} from ${prev.title}`,
+        durationMin: leg.durationMin,
+        distanceKm: leg.distanceKm,
+      };
+      setEditError(applyTrip(upsertVariant(trip, slotId, { ...active, estimated: true, microSteps: [moveStep, ...active.microSteps] })));
+    } finally {
+      setWayBusy(null);
+    }
+  };
   const txns = useMemo(() => settle(balances), [balances]);
   const pName = (id: string) => trip.participants.find((p) => p.id === id)?.name || id;
 
@@ -991,7 +1040,7 @@ export function TripView({
     setDayIdx(idx);
     setTab("plan");
     setMapFocus((f) => ({ slotId, nonce: (f?.nonce ?? 0) + 1 }));
-    setTimeout(() => document.getElementById(`slot-${slotId}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
+    setTimeout(() => document.getElementById(`slot-${slotId}`)?.scrollIntoView?.({ behavior: "smooth", block: "center" }), 60);
   };
 
   // Reachability rings from one slot's place (◎): walking is computed locally;
@@ -1336,6 +1385,7 @@ export function TripView({
         onShare={onShare}
         shareActive={shareActive}
         note={note}
+        readiness={{ open: openCount(readiness), active: checklistOpen, onOpen: () => setChecklistOpen((o) => !o) }}
         menu={(() => {
           // Export PDF joins the trip-level items, before the first divider.
           const cut = menu.indexOf("divider");
@@ -1358,6 +1408,47 @@ export function TripView({
       )}
       {belowHeader}
       <PlannerTabs tab={tab} onTab={setTab} />
+      {checklistOpen && (
+        <section
+          aria-label="What's left"
+          className="rounded-xl p-3 mb-4 text-sm"
+          style={{ background: C.card, border: `1px solid ${C.border}` }}
+        >
+          <div className="flex items-center mb-1">
+            <b className="flex-1">{openCount(readiness) ? "What's left before the trip" : "Ready to go ✓"}</b>
+            <button onClick={() => setChecklistOpen(false)} aria-label="Close checklist" style={{ color: C.sub }}>
+              ✕
+            </button>
+          </div>
+          {readiness.length === 0 && (
+            <p style={{ color: C.sub }}>Every stop has a way to get there, no place is a guess and every checkpoint is on time.</p>
+          )}
+          <ul className="space-y-1">
+            {readiness.map((item, i) => (
+              <li key={`${item.kind}-${i}`}>
+                <button
+                  onClick={() => goToItem(item)}
+                  className="w-full text-left flex items-start gap-2 rounded-lg px-2 py-1.5"
+                  style={{ backgroundColor: C.panel }}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="mt-1.5 w-2 h-2 rounded-full shrink-0"
+                    style={{
+                      backgroundColor:
+                        item.severity === "blocker" ? C.red : item.severity === "warning" ? C.amber : item.severity === "todo" ? C.line : C.ghost,
+                    }}
+                  />
+                  <span className="flex-1">{item.message}</span>
+                  <span className="text-xs shrink-0" style={{ color: C.sub }}>
+                    {item.kind === "invite" ? "Share ›" : "Go ›"}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* Day tabs */}
       {tab !== "costs" && (trip.days.length > 1 || canEdit) && (
@@ -1656,6 +1747,34 @@ export function TripView({
                 />
               </div>
 
+              {canEdit && needsTransport(schedule[rowIdx - 1]?.slot, row.slot, row.variant) && (
+                <div
+                  className="rounded-lg px-2.5 py-1.5 mb-2 text-xs flex items-center gap-2 flex-wrap"
+                  style={{ background: C.amberBg, color: C.amber }}
+                  role="group"
+                  aria-label={`How do you get to ${row.slot.title}?`}
+                >
+                  <span className="flex-1 min-w-40">
+                    🧭 How do you get here from {schedule[rowIdx - 1].slot.title}?
+                  </span>
+                  <button
+                    onClick={() => void addWayThere(row.slot.id)}
+                    disabled={wayBusy === row.slot.id}
+                    className="px-2 py-0.5 rounded font-semibold"
+                    style={{ border: `1px solid ${C.amber}`, opacity: wayBusy === row.slot.id ? 0.6 : 1 }}
+                  >
+                    {wayBusy === row.slot.id ? "Working it out…" : "Walk or drive"}
+                  </button>
+                  <button
+                    onClick={() => void addTransitOption(row.slot)}
+                    disabled={transitBusyId === row.slot.id}
+                    className="px-2 py-0.5 rounded font-semibold"
+                    style={{ border: `1px solid ${C.amber}`, opacity: transitBusyId === row.slot.id ? 0.6 : 1 }}
+                  >
+                    {transitBusyId === row.slot.id ? "Finding routes…" : "Transit routes"}
+                  </button>
+                </div>
+              )}
               {row.checkpoint && <CheckpointBanner cp={row.checkpoint} />}
 
               {row.slot.variants.length > 1 ? (

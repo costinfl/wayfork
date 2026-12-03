@@ -36,6 +36,12 @@ vi.mock("../domain/wikivoyage", async (importOriginal) => ({
   fetchIdeas: vi.fn(async () => null),
 }));
 
+// Walk-or-drive estimates go to OSRM — stubbed with a fixed 5-minute drive.
+vi.mock("../domain/route", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../domain/route")>()),
+  estimateLeg: vi.fn(async () => ({ type: "car", durationMin: 5, distanceKm: 3.4 })),
+}));
+
 // The map is WebGL-bound (its own wiring is covered in map/TripMap.test.tsx);
 // here a stub records the props TripView hands it.
 const { mapProps } = vi.hoisted(() => ({ mapProps: { current: null as any } }));
@@ -590,5 +596,67 @@ describe("TripView — editing in place", () => {
     expect(screen.getByRole("tab", { name: "Explore" })).toHaveAttribute("aria-selected", "true");
     fireEvent.click(screen.getByRole("tab", { name: "Costs" }));
     expect(screen.getByText(/No expenses yet/)).toHaveTextContent("works out who owes whom");
+  });
+});
+
+describe("TripView — readiness", () => {
+  // Museum moves 3 km away and its only option just waits there: the plan
+  // doesn't say how to get there.
+  const farMuseum = (): Trip => {
+    const t = fixture();
+    t.days[0].slots[1].place = { name: "Far museum", lat: TEST_PLACE.lat + 0.03, lon: TEST_PLACE.lon };
+    t.days[0].slots[1].variants[0].microSteps = [{ id: "w", type: "wait", label: "Visit", durationMin: 60, distanceKm: null }];
+    return t;
+  };
+
+  it("the header badge counts what's left; the checklist takes you there", () => {
+    renderView(farMuseum());
+    fireEvent.click(screen.getByRole("tab", { name: "Costs" }));
+    fireEvent.click(screen.getByRole("button", { name: "1 left" })); // the missing way to the museum
+    const list = screen.getByRole("region", { name: "What's left" });
+    expect(list).toHaveTextContent("Day 1: how do you get from Testville to Museum?");
+    fireEvent.click(within(list).getByRole("button", { name: /how do you get/ }));
+    expect(screen.getByRole("tab", { name: "Plan" })).toHaveAttribute("aria-selected", "true");
+    expect(mapProps.current.focus).toMatchObject({ slotId: "s2" });
+  });
+
+  it("an empty day's item opens Explore on that day", () => {
+    const t = fixture();
+    t.days[1].slots[0].variants[0].microSteps = [{ id: "w", type: "wait", label: "Rest", durationMin: 60, distanceKm: null }];
+    renderView(t);
+    fireEvent.click(screen.getByRole("button", { name: "1 left" }));
+    fireEvent.click(within(screen.getByRole("region", { name: "What's left" })).getByRole("button", { name: /Day 2 has nothing planned/ }));
+    expect(screen.getByRole("tab", { name: "Explore" })).toHaveAttribute("aria-selected", "true");
+    expect(mapProps.current.dayIdx).toBe(1);
+  });
+
+  it("a ready trip says so", () => {
+    const t = fixture();
+    renderView(t);
+    fireEvent.click(screen.getByRole("button", { name: "✓ Ready" }));
+    expect(screen.getByRole("region", { name: "What's left" })).toHaveTextContent("Ready to go ✓");
+  });
+
+  it("“How do you get here?” adds the walk or drive to the chosen option", async () => {
+    const onTripChange = vi.fn();
+    render(<TripView trip={farMuseum()} rates={RATES_EUR} ratesLabel="x" storeLabel="local browser" canEdit onTripChange={onTripChange} />);
+    const ask = screen.getByRole("group", { name: "How do you get to Museum?" });
+    await act(async () => fireEvent.click(within(ask).getByRole("button", { name: "Walk or drive" })));
+    const museum = onTripChange.mock.calls[0][0].days[0].slots[1];
+    expect(museum.variants[0].microSteps[0]).toMatchObject({ type: "car", label: "Drive from Transfer", durationMin: 5 });
+    expect(museum.variants[0].estimated).toBe(true);
+    // Viewers aren't asked.
+    render(<TripView trip={farMuseum()} rates={RATES_EUR} ratesLabel="x" storeLabel="local browser" canEdit={false} onTripChange={vi.fn()} />);
+    expect(screen.getAllByRole("group", { name: "How do you get to Museum?" })).toHaveLength(1);
+  });
+
+  it("on the trip's own dates it opens on Go, at today's day", async () => {
+    const t = fixture();
+    t.days[1].date = new Date().toLocaleDateString("en-CA");
+    await act(async () => {
+      renderView(t);
+    });
+    expect(screen.getByRole("tab", { name: "▶ Go" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("region", { name: "Go mode" })).toHaveTextContent("Day 2");
   });
 });
