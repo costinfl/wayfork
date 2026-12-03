@@ -118,6 +118,9 @@ export function parseTrip(raw: unknown): { trip: Trip | null; errors: string[] }
       checkStr(s, "id", sw);
       checkStr(s, "title", sw);
       checkStr(s, "defaultVariantId", sw);
+      if (s.openingHours !== undefined && typeof s.openingHours !== "string") {
+        err(`${sw}.openingHours must be a string when present`);
+      }
       if (s.checkpoint !== null) {
         if (!isObj(s.checkpoint)) {
           err(`${sw}.checkpoint must be null or an object`);

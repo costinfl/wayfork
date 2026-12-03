@@ -39,7 +39,7 @@ describe("IdeasPanel", () => {
   it("fetches the city's guide when opened, by tab, and adds listings to the day", async () => {
     fetchIdeasMock.mockResolvedValue({
       title: "Rome",
-      ideas: [idea("see", "Colosseum", 41.89), idea("see", "Pantheon", null), idea("eat", "Da Enzo", 41.888, "Rome/Trastevere")],
+      ideas: [{ ...idea("see", "Colosseum", 41.89), hours: "Mo-Su 09:00-19:00" }, idea("see", "Pantheon", null), idea("eat", "Da Enzo", 41.888, "Rome/Trastevere")],
     });
     searchNearMock.mockResolvedValue({ name: "Pantheon, Rome", lat: 41.8986, lon: 12.4769 });
     const onAdd = vi.fn(async () => [] as string[]);
@@ -51,7 +51,8 @@ describe("IdeasPanel", () => {
     expect(screen.getByText("About Colosseum")).toBeInTheDocument();
 
     await act(async () => fireEvent.click(screen.getAllByRole("button", { name: "+ Add to day" })[0]));
-    expect(onAdd).toHaveBeenCalledWith({ name: "Colosseum, Rome", lat: 41.89, lon: 12.49, title: "Colosseum" });
+    // The listing's hours travel with it, for the readiness check.
+    expect(onAdd).toHaveBeenCalledWith({ name: "Colosseum, Rome", lat: 41.89, lon: 12.49, title: "Colosseum", openingHours: "Mo-Su 09:00-19:00" });
     // No coordinates in the guide: placed by a search near the city.
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "+ Add to day" })));
     expect(searchNearMock).toHaveBeenCalledWith("Pantheon", day.location);

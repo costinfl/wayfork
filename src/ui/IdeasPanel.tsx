@@ -24,7 +24,7 @@ export function IdeasPanel({
 }: {
   day: Day;
   canEdit: boolean;
-  onAdd: (p: { name: string; lat: number; lon: number; title: string }) => Promise<string[]>;
+  onAdd: (p: { name: string; lat: number; lon: number; title: string; openingHours?: string }) => Promise<string[]>;
   embedded?: boolean; // inside the Explore tab: always open
   dayLabel?: string;
 }) {
@@ -67,7 +67,7 @@ export function IdeasPanel({
       setAdded((a) => ({ ...a, [i.name]: "couldn't find it on the map" }));
       return;
     }
-    const errors = await onAdd({ name: `${i.name}, ${city}`, ...at, title: i.name });
+    const errors = await onAdd({ name: `${i.name}, ${city}`, ...at, title: i.name, ...(i.hours ? { openingHours: i.hours } : {}) });
     setAdded((a) => ({ ...a, [i.name]: errors.length ? errors.join("; ") : "ok" }));
   };
 

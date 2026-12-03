@@ -3,7 +3,7 @@
 > The only file to read when resuming. Conventions & commands: `CLAUDE.md`
 > (repo root). Full history & shipped designs: `docs/CHANGELOG.md`.
 
-## Current version: v3.4.0 — live on the deploy branch — 497 tests green
+## Current version: v3.5.0 — live on the deploy branch — 501 tests green
 
 Shipped: full domain model + ripple scheduler (timezone shifts, opening-hour
 checkpoints, weather badges); tri-currency with live ECB rates + fallback;
@@ -258,6 +258,19 @@ turning Live off clears it.
 - The map's leg lines still use a default time; only the track matters
   there.
 
+**v3.5.0 — Opening hours on stops; the "closed" readiness check.**
+- **`ItinerarySlot.openingHours?`** (OSM `opening_hours` text; parse.ts
+  accepts an optional string; no schema bump).
+- **Filled from:**
+  - Discover (the OSM tag, via `addPoiSlot`);
+  - Ideas (the Wikivoyage listing `hours=`, now `Idea.hours`);
+  - SlotForm's new "Opening hours" field (optional, editable).
+- **Readiness `closed`:** `arrivalMin(row)` (after the option's leading
+  moving steps). Closed then → warning; open on arrival but closed by the
+  end → hint. Formats `isOpenAt` can't read are never flagged.
+- **Timeline row:** a "🕒 hours" chip, amber with "closed then" / "closes
+  early" when flagged.
+
 **v3.4.0 — Back on plan (journey release 5 of 5; the journey plan is done).**
 - **`domain/go.ts`:**
   - `distanceToStep` (the step's geometry, else from→to, else to);
@@ -498,8 +511,8 @@ is complete. Next:
 2. A follow-up usability test with five people, using the doc's Validation
    tasks.
 3. Tune the Back-on-plan thresholds from real phone use.
-4. Still open: "closed at the planned time" in Readiness (store opening
-   hours on stops added from Discover / Ideas).
+4. Opening hours for stops added via Search or by tapping the map: Photon
+   has none; an Overpass lookup by OSM id would add them.
 
 ## Open items
 - Admin panel: re-test live after the v1.0.1 CORS fix (magic-link sign-in

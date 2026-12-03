@@ -107,6 +107,10 @@ export interface ItinerarySlot {
   // canvas needs every slot on the map (v1 trips are migrated on load, see
   // migrate.ts; a guessed place carries `estimated: true`).
   place: Place;
+  // When the place is open, in OpenStreetMap's opening_hours format
+  // ("Mo-Sa 09:00-19:00; Su off") — from Discover / Ideas, or typed. Readiness
+  // flags a visit planned while it's closed; other formats are kept but unchecked.
+  openingHours?: string;
 }
 
 // Where the day happens, for weather lookups. Optional — days without a

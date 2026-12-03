@@ -1,4 +1,6 @@
 import { exposedMinutes, RAIN_RISK_THRESHOLD, type DayWeather } from "./weather";
+import { isOpenAt, weekdayOf } from "./openingHours";
+import type { ScheduleRow } from "./schedule";
 import { computeSchedule } from "./schedule";
 import { distanceM } from "./poi";
 import { fmtDur, fmtTime } from "./time";
@@ -16,6 +18,7 @@ export type ReadinessKind =
   | "no-transport"
   | "empty-day"
   | "rain-walk"
+  | "closed"
   | "invite";
 
 export interface ReadinessItem {
@@ -72,6 +75,28 @@ export function tripReadiness(
         });
       }
       if (r.slot.place.estimated) guesses.push({ dayIdx, slotId: r.slot.id });
+      const hours = r.slot.openingHours;
+      if (hours) {
+        const arrive = arrivalMin(r);
+        const at = (m: number) => isOpenAt(hours, (weekdayOf(day.date) + Math.floor(m / 1440)) % 7, ((m % 1440) + 1440) % 1440);
+        if (at(arrive) === false) {
+          items.push({
+            kind: "closed",
+            severity: "warning",
+            message: `${label}: ${r.slot.title} is closed when you get there (${fmtTime(arrive)}; open ${hours})`,
+            dayIdx,
+            slotId: r.slot.id,
+          });
+        } else if (r.end - 1 > arrive && at(r.end - 1) === false) {
+          items.push({
+            kind: "closed",
+            severity: "hint",
+            message: `${label}: ${r.slot.title} closes before you leave (${fmtTime(r.end)}; open ${hours})`,
+            dayIdx,
+            slotId: r.slot.id,
+          });
+        }
+      }
       const prev = rows[i - 1]?.slot;
       if (needsTransport(prev, r.slot, r.variant)) {
         items.push({
@@ -114,6 +139,17 @@ export function tripReadiness(
     items.push({ kind: "invite", severity: "hint", message: "Invite your companions to plan with you", dayIdx: null });
   }
   return items.sort((a, b) => ORDER.indexOf(a.severity) - ORDER.indexOf(b.severity));
+}
+
+// When the traveller gets to a stop: after the option's leading moving steps
+// (the way there), clock changes included.
+export function arrivalMin(r: ScheduleRow): number {
+  let t = r.start;
+  for (const m of r.variant.microSteps) {
+    if (!MOVES.includes(m.type)) break;
+    t += m.durationMin + (m.tzShiftMin ?? 0);
+  }
+  return t;
 }
 
 // What the header badge counts: everything but hints.

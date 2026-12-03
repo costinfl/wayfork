@@ -18,6 +18,7 @@ export interface Idea {
   image?: string; // "File:…"
   wikidata?: string;
   wikipedia?: string; // "en:Title"
+  hours?: string; // the listing's opening hours, as written
 }
 
 const KINDS = new Set(["see", "do", "eat"]);
@@ -111,7 +112,9 @@ export function parseListings(wikitext: string, page: string): Idea[] {
     const image = (fields.image ?? "").replace(/^(File|Image):/i, "").trim();
     const wikidata = (fields.wikidata ?? "").trim();
     const wikipedia = (fields.wikipedia ?? "").trim();
+    const hours = plain(fields.hours ?? "");
     ideas.push({
+      ...(hours ? { hours } : {}),
       ...(image ? { image: `File:${image}` } : {}),
       ...(/^Q\d+$/.test(wikidata) ? { wikidata } : {}),
       ...(wikipedia ? { wikipedia: wikipedia.includes(":") ? wikipedia : `en:${wikipedia}` } : {}),

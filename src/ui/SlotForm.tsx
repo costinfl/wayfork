@@ -33,6 +33,7 @@ export function SlotForm({
   const [cpOpens, setCpOpens] = useState(cp?.opensMin != null ? fmtTime(cp.opensMin) : "");
   const [place, setPlace] = useState<Place | null>(initial?.place ?? suggestedPlace);
   const [errors, setErrors] = useState<string[]>([]);
+  const [hours, setHours] = useState(initial?.openingHours ?? "");
   // Find POIs ("Colosseum"), streets and towns near the trip (Photon); fall
   // back to the city-level search when Photon has nothing or is down.
   const near = initial?.place ?? suggestedPlace ?? trip.days[0]?.slots[0]?.place ?? null;
@@ -72,7 +73,7 @@ export function SlotForm({
     const base: ItinerarySlot = initial
       ? { ...initial, title: title.trim(), checkpoint }
       : { ...starterSlot(trip.currencies.local, place, title.trim()), checkpoint };
-    const slot: ItinerarySlot = { ...base, place };
+    const slot: ItinerarySlot = { ...base, place, openingHours: hours.trim() || undefined };
     setErrors(onSave(slot));
   };
 
@@ -97,6 +98,16 @@ export function SlotForm({
           search={search}
         />
       </div>
+      <label className="text-xs block mb-2" style={{ color: C.sub }}>
+        Opening hours <span style={{ color: C.ghost }}>(optional, e.g. Mo-Sa 09:00-19:00; Su off)</span>
+        <input
+          value={hours}
+          onChange={(e) => setHours(e.target.value)}
+          placeholder="Mo-Su 09:00-18:00"
+          className="w-full rounded px-2 py-1.5 text-sm mt-0.5"
+          style={inputStyle}
+        />
+      </label>
       <label className="text-xs flex items-center gap-2 mb-2" style={{ color: C.sub }}>
         <input
           type="checkbox"

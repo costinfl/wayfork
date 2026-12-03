@@ -36,6 +36,7 @@ describe("Wikivoyage listings", () => {
     expect(ideas[1]).toMatchObject({ lat: null, lon: null });
     // Photo sources: the listing's own image, Wikidata item, Wikipedia article.
     expect(ideas[0]).toMatchObject({ image: "File:Colosseo 2020.jpg", wikidata: "Q10285" });
+    expect(ideas[0].hours).toBe("8:30-19:15");
     expect(ideas[1]).toMatchObject({ wikipedia: "en:Pantheon, Rome" });
     expect(ideas[3].image).toBeUndefined();
     expect(ideas[2].description).toBe("of ancient road.");

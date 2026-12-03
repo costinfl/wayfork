@@ -630,6 +630,18 @@ describe("TripView — readiness", () => {
     expect(mapProps.current.dayIdx).toBe(1);
   });
 
+  it("a stop closed when you get there: its hours turn amber and the checklist says so", () => {
+    const t = fixture();
+    t.days[0].date = "2026-08-03"; // a Monday
+    t.days[0].slots[1].openingHours = "Tu-Su 09:00-19:00; Mo off";
+    renderView(t);
+    expect(screen.getByText(/🕒 Tu-Su 09:00-19:00; Mo off/)).toHaveTextContent("closed then");
+    fireEvent.click(screen.getByRole("button", { name: "1 left" }));
+    expect(screen.getByRole("region", { name: "What's left" })).toHaveTextContent(
+      "Day 1: Museum is closed when you get there (09:45; open Tu-Su 09:00-19:00; Mo off)"
+    );
+  });
+
   it("a ready trip says so", () => {
     const t = fixture();
     renderView(t);

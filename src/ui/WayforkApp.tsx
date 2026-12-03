@@ -1163,13 +1163,20 @@ export function TripView({
   // then advances to the new slot so subsequent adds chain onwards.
   // A place from Discover, the map search or a tapped pin becomes a stop
   // after the anchor (the "Start from" slot, else the day's last placed one).
-  const addPoiSlot = async (poi: { name: string; lat: number; lon: number; title?: string }): Promise<string[]> => {
+  const addPoiSlot = async (poi: {
+    name: string;
+    lat: number;
+    lon: number;
+    title?: string;
+    openingHours?: string;
+  }): Promise<string[]> => {
     const anchor = anchorSlot(day, discoverAnchorId);
     const slot = starterSlot(
       trip.currencies.local,
       { name: poi.name, lat: poi.lat, lon: poi.lon },
       poi.title ?? poi.name
     );
+    if (poi.openingHours) slot.openingHours = poi.openingHours; // the readiness check uses it
     if (anchor?.place) {
       const leg = await estimateLeg(anchor.place, slot.place);
       slot.variants[0].microSteps = [
@@ -1694,6 +1701,19 @@ export function TripView({
                   </button>
                 )}
                 <span className="font-semibold">{row.slot.title}</span>
+                {row.slot.openingHours && (() => {
+                  const closed = readiness.find((i) => i.kind === "closed" && i.slotId === row.slot.id);
+                  return (
+                    <span
+                      className="text-xs px-1.5 py-0.5 rounded"
+                      style={closed ? { background: C.amberBg, color: C.amber } : { background: C.chip, color: C.sub }}
+                      title={closed ? closed.message : "Opening hours"}
+                    >
+                      🕒 {row.slot.openingHours}
+                      {closed && <b> · {closed.severity === "warning" ? "closed then" : "closes early"}</b>}
+                    </span>
+                  );
+                })()}
                 {row.slot.place.estimated && (
                   <span
                     className="text-xs px-1.5 py-0.5 rounded"

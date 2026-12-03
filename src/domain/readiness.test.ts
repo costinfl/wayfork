@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { needsTransport, openCount, tripReadiness } from "./readiness";
+import { arrivalMin, needsTransport, openCount, tripReadiness } from "./readiness";
+import { computeSchedule } from "./schedule";
 import type { Day, ItinerarySlot, MicroStep, Trip } from "./types";
 
 const P = (name: string, lat: number, lon: number, estimated = false) => ({ name, lat, lon, ...(estimated ? { estimated } : {}) });
@@ -78,6 +79,30 @@ describe("trip readiness", () => {
       day("d2", "2026-05-15", [slot("Home", P("Bucharest", 44.43, 26.1), [step("transfer", 180)])]),
     ]);
     expect(tripReadiness(t, {}, {})).toEqual([]);
+  });
+
+  it("flags a visit planned while the place is closed — on arrival (warning) or before you leave (hint)", () => {
+    // 2026-05-18 is a Monday. 9:00 hotel, 30-min walk → arrive 9:30, visit 2 h.
+    const museum = (openingHours: string) => {
+      const sl = slot("Museum", P("Museo", 41.905, 12.49), [step("walk", 30), step("wait", 120)]);
+      return { ...sl, openingHours };
+    };
+    const t = (hours: string) =>
+      trip([day("d1", "2026-05-18", [slot("Hotel", HOTEL, [step("wait", 0)]), museum(hours)])]);
+    const closedMonday = tripReadiness(t("Tu-Su 09:00-19:00; Mo off"), {}, {});
+    expect(closedMonday.map((i) => [i.kind, i.severity, i.message])).toEqual([
+      ["closed", "warning", "Day 1: Museum is closed when you get there (09:30; open Tu-Su 09:00-19:00; Mo off)"],
+    ]);
+    const closesEarly = tripReadiness(t("Mo-Su 09:00-11:00"), {}, {});
+    expect(closesEarly.map((i) => [i.kind, i.severity])).toEqual([["closed", "hint"]]);
+    expect(openCount(closesEarly)).toBe(0);
+    expect(tripReadiness(t("Mo-Su 08:00-20:00"), {}, {})).toEqual([]);
+    expect(tripReadiness(t("by appointment"), {}, {})).toEqual([]); // unknown format: no warning
+  });
+
+  it("arrival is after the way there", () => {
+    const d = day("d1", "2026-05-18", [slot("Hotel", HOTEL, [step("wait", 15)]), slot("M", P("M", 41.91, 12.5), [step("walk", 30), step("bus", 10), step("wait", 60)])]);
+    expect(arrivalMin(computeSchedule(d, {})[1])).toBe(540 + 15 + 40);
   });
 
   it("a nearby stop or one with a moving step needs no transport", () => {

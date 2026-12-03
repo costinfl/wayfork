@@ -38,6 +38,14 @@ describe("SlotForm", () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
+  it("saves the place's opening hours (optional)", () => {
+    const onSave = renderForm(null);
+    fireEvent.change(screen.getByLabelText("Stop title"), { target: { value: "Museum" } });
+    fireEvent.change(screen.getByLabelText(/^Opening hours/), { target: { value: " Tu-Su 09:00-19:00 " } });
+    fireEvent.click(screen.getByRole("button", { name: "Add stop" }));
+    expect(onSave.mock.calls[0][0].openingHours).toBe("Tu-Su 09:00-19:00");
+  });
+
   it("submits an opening-hours checkpoint as a [opensMin, timeMin] window", () => {
     const onSave = renderForm(null);
     fireEvent.change(screen.getByLabelText("Stop title"), { target: { value: "Museum" } });

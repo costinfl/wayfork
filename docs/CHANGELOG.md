@@ -6,6 +6,12 @@
 
 ## Session history
 
+- **v3.5.0** — Opening hours on stops (from Discover, Ideas, or typed) and
+  the readiness "closed" check (a warning on arrival, a hint when closing
+  before you leave) with an hours chip in the row.
+  - Tests: 497 → 501. Playwright: a Discover museum open 18:00–23:00 added
+    at 11:10 → the badge "✓ Ready" → "1 left", and the chip "closed then".
+
 - **v3.4.0** — Back on plan.
   - `go.ts` deviation detection (late / off-route / ahead) and
     `travelMinutes`.
