@@ -19,14 +19,18 @@ export function IdeasPanel({
   day,
   canEdit,
   onAdd,
+  embedded = false,
+  dayLabel = "day",
 }: {
   day: Day;
   canEdit: boolean;
   onAdd: (p: { name: string; lat: number; lon: number; title: string }) => Promise<string[]>;
+  embedded?: boolean; // inside the Explore tab: always open
+  dayLabel?: string;
 }) {
   const center = day.location ?? day.slots.find((s) => s.place)?.place ?? null;
   const city = center ? guideTitle(center.name) : null;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(embedded);
   const [state, setState] = useState<{ city: string; status: "loading" | "done" | "none"; title?: string; ideas: Idea[] } | null>(null);
   const [tab, setTab] = useState<IdeaKind>("see");
   const [added, setAdded] = useState<Record<string, string>>({}); // name → "ok" | error
@@ -70,16 +74,22 @@ export function IdeasPanel({
   const shown = state?.ideas.filter((i) => i.kind === tab) ?? [];
   return (
     <div className="rounded-xl mt-3" style={{ background: C.card, border: `1px solid ${C.border}` }} data-testid="ideas-panel">
-      <button
-        onClick={() => setOpen((o) => !o)}
-        className="w-full text-left px-4 py-3 font-semibold text-sm flex items-center justify-between"
-        style={{ color: C.ink }}
-      >
-        <span>💡 Ideas{city ? ` for ${city}` : ""} — Wikivoyage</span>
-        <span style={{ color: C.sub }}>{open ? "▾" : "▸"}</span>
-      </button>
+      {embedded ? (
+        <div className="px-4 pt-3 text-sm font-semibold" style={{ color: C.ink }}>
+          Ideas{city ? ` for ${city}` : ""} <span className="font-normal text-xs" style={{ color: C.sub }}>· from Wikivoyage</span>
+        </div>
+      ) : (
+        <button
+          onClick={() => setOpen((o) => !o)}
+          className="w-full text-left px-4 py-3 font-semibold text-sm flex items-center justify-between"
+          style={{ color: C.ink }}
+        >
+          <span>💡 Ideas{city ? ` for ${city}` : ""} — Wikivoyage</span>
+          <span style={{ color: C.sub }}>{open ? "▾" : "▸"}</span>
+        </button>
+      )}
       {open && (
-        <div className="px-4 pb-4 text-sm">
+        <div className={embedded ? "px-4 pb-4 pt-2 text-sm" : "px-4 pb-4 text-sm"}>
           {!city && <p style={{ color: C.sub }}>Give this day a location to see ideas for it.</p>}
           {state?.status === "loading" && <p style={{ color: C.sub }}>Reading the {city} guide…</p>}
           {state?.status === "none" && (
@@ -148,7 +158,7 @@ export function IdeasPanel({
                             className="px-2 py-0.5 rounded-lg text-xs font-semibold shrink-0"
                             style={{ border: `1px solid ${C.line}`, background: C.lineSoft, color: C.line }}
                           >
-                            + Add to day
+                            + Add to {dayLabel}
                           </button>
                         ))}
                     </div>

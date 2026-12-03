@@ -18,6 +18,33 @@ const plan = (over: Partial<PlanInput> = {}): PlanInput => ({
   ...over,
 });
 
+describe("scaffoldTrip — from the New trip wizard", () => {
+  it("gives each destination its own number of days, with travellers, currencies and a name", () => {
+    const trip = scaffoldTrip(
+      plan({
+        destinations: [ROME, FLORENCE],
+        daysPer: [3, 1],
+        returnToStart: true,
+        numDays: 0, // ignored when daysPer is given
+        travellers: ["Ana", " Ioana ", ""],
+        currencies: { home: "EUR", local: "EUR", intl: "RON" },
+        name: "Italy with Ana",
+      })
+    );
+    expect(trip.days.map((d) => d.location?.name)).toEqual(["Rome", "Rome", "Rome", "Florence", "Bucharest"]);
+    expect(trip.days.map((d) => d.date)).toEqual(["2026-07-08", "2026-07-09", "2026-07-10", "2026-07-11", "2026-07-12"]);
+    expect(trip.participants.map((p) => p.name)).toEqual(["Ana", "Ioana"]);
+    expect(trip.currencies.intl).toBe("RON");
+    expect(trip.name).toBe("Italy with Ana");
+    expect(validateTrip(trip)).toEqual([]);
+  });
+
+  it("rejects a destination with no days; falls back to the generated name", () => {
+    expect(() => scaffoldTrip(plan({ destinations: [ROME, FLORENCE], daysPer: [2, 0] }))).toThrow(/at least one day/);
+    expect(scaffoldTrip(plan({ name: "  " })).name).toBe("Rome · Jul 2026");
+  });
+});
+
 describe("scaffoldTrip", () => {
   it("builds a single-destination trip that passes the validator", () => {
     const trip = scaffoldTrip(plan({ destinations: [ROME], numDays: 3 }));

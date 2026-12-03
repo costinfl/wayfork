@@ -308,23 +308,26 @@ describe("WayforkApp — first run", () => {
     expect(titles).toEqual(["A stop in your day", "Options for getting there", "Four sections", "Make it yours"]);
   });
 
-  it("the trip menu opens the new-trip form and the plan/import panel", () => {
+  it("the trip menu opens the New trip wizard and the import panel", () => {
     localStorage.setItem("wayfork.welcomed", "1");
     renderApp();
     const menu = () => fireEvent.click(screen.getByRole("button", { name: "Trip menu" }));
     menu();
     fireEvent.click(screen.getByRole("menuitem", { name: /^New trip/ }));
-    expect(screen.getByRole("button", { name: /Create trip/ })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "New trip" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Close new trip" }));
+    expect(screen.queryByRole("region", { name: "New trip" })).toBeNull();
     menu();
-    fireEvent.click(screen.getByRole("menuitem", { name: /^Plan with AI or import/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Import a trip file/ }));
     expect(document.getElementById("upload-trip")).not.toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Close planning and import" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close import" }));
     expect(document.getElementById("upload-trip")).toBeNull();
   });
 
-  it("Plan a new trip opens the planning form", () => {
+  it("Plan a new trip (welcome card) opens the wizard", () => {
     renderApp();
     fireEvent.click(screen.getByRole("button", { name: /Plan a new trip/ }));
-    expect(document.getElementById("upload-trip")).not.toBeNull();
+    const wizard = screen.getByRole("region", { name: "New trip" });
+    expect(wizard).toBeInTheDocument();
   });
 });

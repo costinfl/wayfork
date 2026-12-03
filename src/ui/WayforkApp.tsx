@@ -65,6 +65,7 @@ import { validateTrip } from "../domain/validate";
 import { CheckpointBanner } from "./CheckpointBanner";
 import { Tour } from "./Tour";
 import { IdeasPanel } from "./IdeasPanel";
+import { ExplorePanel, SearchView } from "./ExplorePanel";
 import { PrintTrip } from "./PrintTrip";
 import { GoPanel, type Me } from "./GoPanel";
 import { snapshotMap } from "./map/snapshot";
@@ -83,7 +84,7 @@ import AdminPanel from "./AdminPanel";
 import { InvitesInbox } from "./InvitesInbox";
 import { SharePanel } from "./SharePanel";
 import { MigrationBanner, V2MigrationBanner } from "./MigrationBanner";
-import { PlanTripForm } from "./PlanTripForm";
+import { NewTripWizard } from "./NewTripWizard";
 import { SyncNotice } from "./SyncNotice";
 import { UploadTrip } from "./UploadTrip";
 import type { AddTripResult } from "./UploadTrip";
@@ -183,7 +184,7 @@ export default function WayforkApp({ deps = {} }: { deps?: WayforkDeps } = {}) {
     markWelcomed();
     setWelcomed(true);
   };
-  const [tripForm, setTripForm] = useState<"new" | "settings" | null>(null);
+  const [tripForm, setTripForm] = useState<"settings" | null>(null);
   const [store, setStore] = useState<TripStore>(LOCAL_STORE);
   const [storeLabel, setStoreLabel] = useState("local browser");
   const [session, setSession] = useState<Session | null>(() => AUTH?.getSession() ?? null);
@@ -624,9 +625,14 @@ export default function WayforkApp({ deps = {} }: { deps?: WayforkDeps } = {}) {
 
   // A freshly planned scaffold: persist it and open it (its id is newly minted,
   // so there is no collision or replacement to worry about).
+  // New trip (wizard): the scaffold is saved and opened at once — on Explore,
+  // so the next step is adding places.
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [landOnExplore, setLandOnExplore] = useState<string | null>(null);
   const createScaffold = (t: Trip) => {
     saveTrip(t);
     setTripUid(uidOf(t));
+    setLandOnExplore(uidOf(t));
   };
 
   const removeCurrentTrip = () => {
@@ -692,7 +698,7 @@ export default function WayforkApp({ deps = {} }: { deps?: WayforkDeps } = {}) {
           <Welcome
             onPlan={() => {
               finishWelcome();
-              setUploadOpen(true);
+              setWizardOpen(true);
             }}
             onExplore={() => {
               finishWelcome();
@@ -708,6 +714,14 @@ export default function WayforkApp({ deps = {} }: { deps?: WayforkDeps } = {}) {
           />
         )}
         {touring && <Tour onClose={endTour} />}
+        {wizardOpen && (
+          <NewTripWizard
+            onCreate={createScaffold}
+            onAiTrip={addTrip}
+            onDone={() => setWizardOpen(false)}
+            onCancel={() => setWizardOpen(false)}
+          />
+        )}
         <TripView
           key={uidOf(trip)}
           trip={trip}
@@ -716,6 +730,7 @@ export default function WayforkApp({ deps = {} }: { deps?: WayforkDeps } = {}) {
           storeLabel={storeLabel}
           canEdit={canEdit}
           onTripChange={saveTrip}
+          initialTab={landOnExplore === uidOf(trip) ? "explore" : undefined}
           switcher={
             allTrips.length > 1 ? (
               <select
@@ -731,7 +746,7 @@ export default function WayforkApp({ deps = {} }: { deps?: WayforkDeps } = {}) {
                   return (
                     <option key={uidOf(t)} value={uidOf(t)}>
                       {t.name}
-                      {stored ? (builtin ? " (edited example)" : " (uploaded)") : builtin ? " (example)" : ""}
+                      {builtin ? (stored ? " (edited example)" : " (example)") : ""}
                     </option>
                   );
                 })}
@@ -751,12 +766,8 @@ export default function WayforkApp({ deps = {} }: { deps?: WayforkDeps } = {}) {
             ) : undefined
           }
           menu={[
-            { label: "New trip", hint: "Start from a blank trip", onSelect: () => setTripForm("new") },
-            {
-              label: "Plan with AI or import",
-              hint: "Draft the days with an AI, or load a trip file",
-              onSelect: () => setUploadOpen(true),
-            },
+            { label: "New trip", hint: "Where, when, who — optionally drafted by an AI", onSelect: () => setWizardOpen(true) },
+            { label: "Import a trip file", hint: "Paste or upload a Wayfork trip (JSON)", onSelect: () => setUploadOpen(true) },
             ...(canEdit ? [{ label: "Trip settings", hint: "Name, currencies, travellers", onSelect: () => setTripForm("settings") }] : []),
             // (Export PDF is added here by the trip view.)
             "divider" as const,
@@ -820,20 +831,19 @@ export default function WayforkApp({ deps = {} }: { deps?: WayforkDeps } = {}) {
                 <div className="relative">
                   <button
                     onClick={() => setUploadOpen(false)}
-                    aria-label="Close planning and import"
+                    aria-label="Close import"
                     className="absolute top-2 right-2 px-1 text-sm z-10"
                     style={{ color: C.sub }}
                   >
                     ✕
                   </button>
-                  <PlanTripForm onCreate={createScaffold} />
                   <UploadTrip onLoaded={addTrip} />
                 </div>
               )}
               {tripForm !== null && (
                 <TripForm
                   key={`${tripForm}-${uidOf(trip)}`}
-                  initial={tripForm === "settings" ? trip : null}
+                  initial={trip}
                   onSave={saveTripForm}
                   onCancel={() => setTripForm(null)}
                 />
@@ -860,6 +870,7 @@ export function TripView({
   shareActive,
   note,
   belowHeader,
+  initialTab = "plan",
 }: {
   trip: Trip;
   rates: RateMatrix;
@@ -875,8 +886,9 @@ export function TripView({
   shareActive?: boolean;
   note?: ReactNode;
   belowHeader?: ReactNode;
+  initialTab?: PlannerTab; // a freshly created trip opens on Explore
 }) {
-  const [tab, setTab] = useState<PlannerTab>("plan");
+  const [tab, setTab] = useState<PlannerTab>(initialTab);
   const sheet = useSheet();
   const [dayIdx, setDayIdx] = useState(0);
   const day = trip.days[dayIdx] ?? trip.days[0];
@@ -1439,8 +1451,12 @@ export function TripView({
       )}
 
       {tab === "explore" && (
-      <div className="mb-6">
-        <DiscoverPanel
+        <ExplorePanel
+          ideas={<IdeasPanel embedded day={day} canEdit={canEdit} onAdd={addPoiSlot} dayLabel={`Day ${dayIdx + 1}`} />}
+          nearby={
+            <DiscoverPanel
+              embedded
+              dayLabel={`Day ${dayIdx + 1}`}
           day={day}
           canEdit={canEdit}
           anchorId={discoverAnchorId}
@@ -1460,8 +1476,16 @@ export function TripView({
               : null
           }
         />
-        <IdeasPanel day={day} canEdit={canEdit} onAdd={addPoiSlot} />
-      </div>
+          }
+          search={
+            <SearchView
+              near={day.slots[day.slots.length - 1]?.place ?? day.location ?? null}
+              canEdit={canEdit}
+              dayLabel={`Day ${dayIdx + 1}`}
+              onAdd={addPoiSlot}
+            />
+          }
+        />
       )}
       {tab === "plan" && (
       <div className="mb-6">

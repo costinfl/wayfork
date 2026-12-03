@@ -1,6 +1,6 @@
 import { newId, newUid } from "./mutate";
 import { SCHEMA_VERSION } from "./types";
-import type { Day, ItinerarySlot, Place, Trip } from "./types";
+import type { Day, ItinerarySlot, Place, Trip, TripCurrencies } from "./types";
 
 // Build a valid, editable *scaffold* trip from a small plan (starting point,
 // ordered destinations, dates, return flag). The scaffold is the contract the
@@ -19,6 +19,12 @@ export interface PlanInput {
   startDate: string; // ISO date anchor for day 1
   numDays: number;
   returnToStart: boolean;
+  // Optional, from the New trip wizard: days at each destination (overrides
+  // spreading numDays evenly), who travels, the currencies, and a name.
+  daysPer?: number[];
+  travellers?: string[];
+  currencies?: TripCurrencies;
+  name?: string;
 }
 
 const MONTHS = [
@@ -99,18 +105,25 @@ const returnSlot = (from: Place, startPoint: Place): ItinerarySlot =>
     { type: "wait", label: "Buffer at the gate", durationMin: 45 },
   ]);
 
-const tripName = (destinations: Place[], startDate: string): string => {
+export const tripName = (destinations: Place[], startDate: string): string => {
   const d = new Date(`${startDate}T00:00:00Z`);
   const stamp = `${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
-  const first = destinations[0].name;
+  // "Rome, Lazio, Italy" → "Rome": the full name stays on the places themselves.
+  const short = (p: Place) => p.name.split(",")[0].trim();
+  const first = short(destinations[0]);
   if (destinations.length === 1) return `${first} · ${stamp}`;
-  return `${first} – ${destinations[destinations.length - 1].name} · ${stamp}`;
+  return `${first} – ${short(destinations[destinations.length - 1])} · ${stamp}`;
 };
 
 // Build the scaffold trip. Throws a descriptive error when the plan is
 // under-specified (no destinations, or too few days to cover them + return).
 export function scaffoldTrip(input: PlanInput): Trip {
-  const { startPoint, destinations, startDate, numDays, returnToStart } = input;
+  const { startPoint, destinations, startDate, returnToStart } = input;
+  const daysPer = input.daysPer && input.daysPer.length === destinations.length ? input.daysPer : null;
+  if (daysPer && daysPer.some((n) => !Number.isInteger(n) || n < 1)) {
+    throw new Error("Every destination needs at least one day.");
+  }
+  const numDays = daysPer ? daysPer.reduce((a, b) => a + b, 0) + (returnToStart ? 1 : 0) : input.numDays;
 
   if (destinations.length === 0) {
     throw new Error("A trip needs at least one destination.");
@@ -124,7 +137,7 @@ export function scaffoldTrip(input: PlanInput): Trip {
     );
   }
 
-  const perDest = distribute(numDays - returnDays, destinations.length);
+  const perDest = daysPer ?? distribute(numDays - returnDays, destinations.length);
 
   const days: Day[] = [];
   let dayIdx = 0;
@@ -165,9 +178,12 @@ export function scaffoldTrip(input: PlanInput): Trip {
     schemaVersion: SCHEMA_VERSION,
     uid: newUid(),
     id: newId("trip"),
-    name: tripName(destinations, startDate),
-    participants: [{ id: newId("p"), name: "Traveller 1" }],
-    currencies: { home: "RON", local: "EUR", intl: "USD" },
+    name: input.name?.trim() || tripName(destinations, startDate),
+    participants: (input.travellers?.map((n) => n.trim()).filter(Boolean).length
+      ? input.travellers.map((n) => n.trim()).filter(Boolean)
+      : ["Traveller 1"]
+    ).map((name) => ({ id: newId("p"), name })),
+    currencies: input.currencies ?? { home: "RON", local: "EUR", intl: "USD" },
     days,
     expenses: [],
   };

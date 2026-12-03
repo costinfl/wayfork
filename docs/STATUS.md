@@ -3,7 +3,7 @@
 > The only file to read when resuming. Conventions & commands: `CLAUDE.md`
 > (repo root). Full history & shipped designs: `docs/CHANGELOG.md`.
 
-## Current version: v3.1.0 — live on the deploy branch — 477 tests green
+## Current version: v3.2.0 — live on the deploy branch — 481 tests green
 
 Shipped: full domain model + ripple scheduler (timezone shifts, opening-hour
 checkpoints, weather badges); tri-currency with live ECB rates + fallback;
@@ -258,6 +258,31 @@ turning Live off clears it.
 - The map's leg lines still use a default time; only the track matters
   there.
 
+**v3.2.0 — One way in (journey release 3 of 5).**
+- **New trip wizard** (`ui/NewTripWizard.tsx`), replacing `PlanTripForm`
+  (deleted) and TripForm's "new" mode (TripForm is now settings only):
+  1. Where: start, destinations with days each (− / +), return home.
+  2. When & who: first day, travellers, home currency (rate-table
+     currencies only), and a name (placeholder: `tripName`, now with short
+     city names: "Rome – Florence · Dec 2026").
+  3. Optional AI draft: copy the `buildTripPrompt` prompt, then paste the
+     answer into `UploadTrip` (which replaces the scaffold in place).
+
+  `scaffoldTrip` takes the optional `daysPer`, `travellers`, `currencies`
+  and `name`. The trip is saved at Create. `landOnExplore` → TripView's
+  `initialTab="explore"`. The wizard renders in the app shell above
+  TripView, because creating the trip remounts TripView.
+- **Menu:** "New trip" opens the wizard; "Import a trip file" opens
+  `UploadTrip` alone (with new copy). The welcome card's "Plan a new trip"
+  opens the wizard.
+- **Explore** (`ui/ExplorePanel.tsx`) has three views: 💡 Ideas
+  (`IdeasPanel embedded`, which loads on view), 🧭 Nearby
+  (`DiscoverPanel embedded`) and 🔍 Search (`SearchView`, Photon near the
+  day's last stop). Each adds via "+ Add to Day N". The map's own search
+  box stays.
+- **Header:** one currency chip per distinct currency. Non-example trips
+  get no "(uploaded)" suffix in the switcher.
+
 **v3.1.0 — Edit in place (journey release 2 of 5).**
 - **No Edit mode:** `canEdit` alone gates the editing tools.
   - A "+ Add stop here" line after every stop (`newStopAfter` →
@@ -419,19 +444,20 @@ cached v1 client keeps unknown keys, so it can't corrupt v2 trips, and any
 unplaced slot it adds is repaired on the next v2 read. The `v2/` preview is
 retired: deploy.yml publishes the deploy branch only.
 
-## NEXT TASK — v3.2 "One way in" (journey release 3 of 5)
+## NEXT TASK — v3.3 "Readiness" (journey release 4 of 5)
 
 Per the journey doc:
-- one New trip wizard: destinations with nights each, start date,
-  travellers, home currency, and an optional copy-paste AI draft step
-  (`PlanTripForm` and `domain/scaffold.ts` + `prompt.ts` already do most of
-  this). It ends on Day 1 with Explore open.
-- merge Discover, Ideas and the map search into one Explore tab (views:
-  Ideas · Nearby · Search), each result with "+ Add to Day N";
-- Import (paste or upload JSON) moves into the trip menu;
-- Rome stays the example.
+- a "How do you get here?" line on a stop that has no transport from the
+  previous one, with route finding (transit / walk / drive) into options;
+- a readiness badge in the trip header ("3 things left") and a checklist in
+  Plan: negative and short checkpoint buffers, estimated places, missing
+  transport, empty days, closed at the planned time, rain plus long walks
+  (a hint), nobody invited (a hint). Each item jumps to the spot. Make it a
+  pure `domain/readiness.ts`;
+- Go opens automatically on the trip's dates.
 
-The user's own usability list was promised; fold it in when it arrives.
+Then v3.4 "Back on plan". The user's own usability list was promised; fold
+it in when it arrives.
 
 ## Open items
 - Admin panel: re-test live after the v1.0.1 CORS fix (magic-link sign-in

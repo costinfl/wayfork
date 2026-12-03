@@ -6,6 +6,18 @@
 
 ## Session history
 
+- **v3.2.0** — One way in.
+  - `NewTripWizard` (where → when & who → optional AI draft), landing on
+    Day 1 in Explore.
+  - `scaffoldTrip` `daysPer` / `travellers` / `currencies` / `name`, and
+    short-city `tripName`.
+  - `PlanTripForm` removed; Import a trip file in the menu.
+  - `ExplorePanel` (Ideas · Nearby · Search) with `SearchView`;
+    Discover / Ideas `embedded` mode and "+ Add to Day N".
+  - Deduplicated currency chips.
+  - Tests: 477 → 481. Playwright, desktop and phone: wizard → AI step → Go
+    to my trip → Explore → Search → add → the stop is in Plan.
+
 - **v3.1.0** — Edit in place: Edit mode removed; "+ Add stop here" lines;
   per-stop and per-day ⋯ menus; drag to reorder; "+ Day"; tap-to-add any
   time; empty states for the day and Costs.

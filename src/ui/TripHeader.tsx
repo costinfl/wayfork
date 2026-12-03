@@ -68,13 +68,18 @@ export function TripHeader({
       <div className="mt-2 flex items-center gap-2 text-xs" style={{ color: C.sub }}>
         Amounts in
         <div className="flex rounded-lg overflow-hidden" style={{ border: `1px solid ${C.border}` }} role="group" aria-label="Currency">
-          {CCY_VIEWS.map((k) => (
+          {/* One chip per currency (a trip's home and local can be the same). */}
+          {CCY_VIEWS.filter((k, i) => CCY_VIEWS.findIndex((j) => trip.currencies[j] === trip.currencies[k]) === i).map((k) => (
             <button
               key={k}
               onClick={() => onCcyView(k)}
-              aria-pressed={ccyView === k}
+              aria-pressed={trip.currencies[ccyView] === trip.currencies[k]}
               className="px-2.5 py-1 text-xs font-semibold"
-              style={{ background: ccyView === k ? C.ink : C.card, color: ccyView === k ? C.card : C.sub }}
+              style={
+                trip.currencies[ccyView] === trip.currencies[k]
+                  ? { background: C.ink, color: C.card }
+                  : { background: C.card, color: C.sub }
+              }
             >
               {trip.currencies[k]}
             </button>

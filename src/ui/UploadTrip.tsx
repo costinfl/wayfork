@@ -9,7 +9,7 @@ import { C, mono } from "./theme";
 export type AddTripResult = { error: string } | { warnings?: string[] };
 
 // Panel for loading an AI-generated trip: pick a .json file or paste the JSON
-// the assistant returns (the prompt itself now comes from PlanTripForm).
+// the assistant returns (the prompt itself comes from the New trip wizard).
 // onLoaded reports a hard rejection or soft warnings.
 export function UploadTrip({ onLoaded }: { onLoaded: (trip: Trip) => AddTripResult }) {
   const [text, setText] = useState("");
@@ -42,11 +42,10 @@ export function UploadTrip({ onLoaded }: { onLoaded: (trip: Trip) => AddTripResu
 
   return (
     <div id="upload-trip" className="rounded-xl p-4 mb-4" style={{ background: C.card, border: `1px solid ${C.border}` }}>
-      <div className="text-sm font-bold mb-1">Load a generated trip</div>
+      <div className="text-sm font-bold mb-1">Paste the AI's answer, or load a trip file</div>
       <p className="text-xs mb-3" style={{ color: C.sub }}>
-        Already ran the prompt from “Plan a trip” above (or have a trip .json)? Choose the file or
-        paste the JSON — it is validated before it appears in the picker, and replaces its scaffold
-        in place when the ids match.
+        Paste the whole answer from the AI (or choose a Wayfork trip .json). It is checked first; an
+        answer to a New trip prompt replaces that trip's draft days.
       </p>
       <input
         type="file"

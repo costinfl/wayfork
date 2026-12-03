@@ -77,6 +77,8 @@ export default function DiscoverPanel({
   onResults,
   reach = null,
   visitAt = null,
+  embedded = false,
+  dayLabel = "day",
 }: {
   day: Day;
   canEdit: boolean;
@@ -91,8 +93,11 @@ export default function DiscoverPanel({
   // When the plan would get there (after the "Start from" stop), to flag
   // places that are closed then. weekday: 0 = Monday.
   visitAt?: { weekday: number; minutes: number; label: string } | null;
+  // Inside the Explore tab: always open, no collapsible header.
+  embedded?: boolean;
+  dayLabel?: string; // "+ Add to Day 2"
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(embedded);
   const [radiusM, setRadiusM] = useState(3000);
   const [cats, setCats] = useState<PoiCategoryId[]>(["sights", "museums"]);
   const [status, setStatus] = useState<Status>("idle");
@@ -173,17 +178,19 @@ export default function DiscoverPanel({
       style={{ background: C.card, border: `1px solid ${C.border}` }}
       data-testid="discover-panel"
     >
-      <button
-        onClick={() => setOpen((o) => !o)}
-        className="w-full text-left px-4 py-3 font-semibold text-sm flex items-center justify-between"
-        style={{ color: C.ink }}
-      >
-        <span>🧭 Discover places nearby</span>
-        <span style={{ color: C.sub }}>{open ? "▾" : "▸"}</span>
-      </button>
+      {!embedded && (
+        <button
+          onClick={() => setOpen((o) => !o)}
+          className="w-full text-left px-4 py-3 font-semibold text-sm flex items-center justify-between"
+          style={{ color: C.ink }}
+        >
+          <span>🧭 Discover places nearby</span>
+          <span style={{ color: C.sub }}>{open ? "▾" : "▸"}</span>
+        </button>
+      )}
 
       {open && (
-        <div className="px-4 pb-4">
+        <div className={embedded ? "p-4" : "px-4 pb-4"}>
           {!center ? (
             <p className="text-sm" style={{ color: C.sub }}>
               Give this day a location (or a slot a place) to discover what's nearby.
@@ -354,7 +361,7 @@ export default function DiscoverPanel({
                                 color: C.line,
                               }}
                             >
-                              + Add to day
+                              + Add to {dayLabel}
                             </button>
                           ))}
                       </div>

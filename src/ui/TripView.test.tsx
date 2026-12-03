@@ -30,6 +30,12 @@ vi.mock("../domain/reach", async (importOriginal) => ({
 
 vi.mock("./map/snapshot", () => ({ snapshotMap: vi.fn(async () => "data:image/jpeg;base64,AAAA"), setSnapshotter: vi.fn() }));
 
+// Explore opens on Ideas, which reads Wikivoyage — stubbed (wikivoyage.test.ts covers it).
+vi.mock("../domain/wikivoyage", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../domain/wikivoyage")>()),
+  fetchIdeas: vi.fn(async () => null),
+}));
+
 // The map is WebGL-bound (its own wiring is covered in map/TripMap.test.tsx);
 // here a stub records the props TripView hands it.
 const { mapProps } = vi.hoisted(() => ({ mapProps: { current: null as any } }));
@@ -465,12 +471,16 @@ describe("TripView — header and sections", () => {
     expect(screen.getByText("Museum")).toBeInTheDocument();
     expect(screen.queryByTestId("discover-panel")).toBeNull();
     expect(screen.queryByText("Shared ledger")).toBeNull();
-    // Explore: Discover and Ideas, with the day strip to say where adds go.
+    // Explore: Ideas · Nearby · Search, with the day strip to say where adds go.
     fireEvent.click(tab("Explore"));
-    expect(screen.getByTestId("discover-panel")).toBeInTheDocument();
     expect(screen.getByTestId("ideas-panel")).toBeInTheDocument();
     expect(screen.queryByText("Museum")).toBeNull();
     expect(screen.getByRole("button", { name: /^Day 2/ })).toBeInTheDocument();
+    fireEvent.click(tab("🧭 Nearby"));
+    expect(screen.getByTestId("discover-panel")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "🧭 Discover" })).toBeInTheDocument(); // open, no collapsed header
+    fireEvent.click(tab("🔍 Search"));
+    expect(screen.getByRole("textbox", { name: "Search places" })).toBeInTheDocument();
     // Costs: the ledger, no day strip.
     fireEvent.click(tab("Costs"));
     expect(screen.getByText("Shared ledger")).toBeInTheDocument();
@@ -480,6 +490,20 @@ describe("TripView — header and sections", () => {
     expect(screen.getByRole("region", { name: "Go mode" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Exit Go mode" }));
     expect(tab("Plan")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("shows one currency chip per currency", () => {
+    const t = fixture();
+    t.currencies = { home: "EUR", local: "EUR", intl: "USD" };
+    renderView(t);
+    const chips = within(screen.getByRole("group", { name: "Currency" })).getAllByRole("button");
+    expect(chips.map((c) => c.textContent)).toEqual(["EUR", "USD"]);
+    expect(chips[0]).toHaveAttribute("aria-pressed", "true"); // "local" (EUR) is the default view
+  });
+
+  it("a freshly created trip opens on Explore", () => {
+    render(<TripView trip={fixture()} rates={RATES_EUR} ratesLabel="x" storeLabel="local browser" canEdit onTripChange={vi.fn()} initialTab="explore" />);
+    expect(screen.getByRole("tab", { name: "Explore" })).toHaveAttribute("aria-selected", "true");
   });
 
   it("a stop clicked on the map brings the Plan section back", () => {
