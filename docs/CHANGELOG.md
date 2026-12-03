@@ -6,6 +6,19 @@
 
 ## Session history
 
+- **v3.4.0** — Back on plan.
+  - `go.ts` deviation detection (late / off-route / ahead) and
+    `travelMinutes`.
+  - GoPanel's "Stick to the plan?" card: directions back, push today (plus
+    save to plan), skip, keep this place, free time, and open-now nearby
+    suggestions.
+  - TripView `shiftDay` / `keepPlace`.
+  - Fixed in the browser check: the push estimate assumed walking 16 km
+    (275 min); it's now about 74 min by taxi or transit.
+  - Tests: 490 → 497. Playwright: Rome example, 07:45 in Bucharest during
+    check-in, located in the city centre → "Running late — 16.1 km from
+    Henri Coandă Airport", push applied; 1440×900 and 390×844.
+
 - **v3.3.0** — Readiness.
   - `domain/readiness.ts` with its checks; the header badge and checklist
     (each item jumps to its spot).

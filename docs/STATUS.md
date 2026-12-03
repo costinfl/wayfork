@@ -3,7 +3,7 @@
 > The only file to read when resuming. Conventions & commands: `CLAUDE.md`
 > (repo root). Full history & shipped designs: `docs/CHANGELOG.md`.
 
-## Current version: v3.3.0 — live on the deploy branch — 490 tests green
+## Current version: v3.4.0 — live on the deploy branch — 497 tests green
 
 Shipped: full domain model + ripple scheduler (timezone shifts, opening-hour
 checkpoints, weather badges); tri-currency with live ECB rates + fallback;
@@ -258,6 +258,29 @@ turning Live off clears it.
 - The map's leg lines still use a default time; only the track matters
   there.
 
+**v3.4.0 — Back on plan (journey release 5 of 5; the journey plan is done).**
+- **`domain/go.ts`:**
+  - `distanceToStep` (the step's geometry, else from→to, else to);
+    `isOffRoute` (> 500 m from the current step and from the next start).
+  - `planDeviation(status, me, now, offSince)` returns `late` (a stay under
+    way, or the next start, began ≥ 5 min ago and you're > 200 m away),
+    `off-route` (off for ≥ 5 min), or `ahead` (≤ 150 m from the next
+    start and > 15 min early).
+  - `travelMinutes` (walk ≤ 2 km, else taxi or transit ~25 km/h + 10 min)
+    gives the delay. All thresholds are guesses to tune on a phone.
+- **GoPanel** (with location on): a "Stick to the plan?" card offering:
+  - Directions back ↗;
+  - Push today by N min (Go-only `pushMin`, plus "Save to plan" →
+    `onShiftDay`, which moves the day's departure and saves it);
+  - Skip <stop> (Go-only `skipped`);
+  - Keep this place (`onKeepPlace` → `reversePlace` → an unplanned 30-min
+    stop after the current one; editors);
+  - Free 15 / 30 / 60 min (a snooze).
+
+  With ≥ 30 min to spare it suggests up to 3 places nearby (Overpass 600 m,
+  food + sights, open now by `isOpenAt`). An "ahead" hint shows as a
+  line. Off-route time is tracked in `offSince`.
+
 **v3.3.0 — Readiness (journey release 4 of 5).**
 - **`domain/readiness.ts`:** `tripReadiness(trip, active, dayStarts,
   {weather, suggestInvite})` gives `ReadinessItem[]`, most urgent first:
@@ -467,21 +490,16 @@ cached v1 client keeps unknown keys, so it can't corrupt v2 trips, and any
 unplaced slot it adds is repaired on the next v2 read. The `v2/` preview is
 retired: deploy.yml publishes the deploy branch only.
 
-## NEXT TASK — v3.4 "Back on plan" (journey release 5 of 5)
+## NEXT TASK — the user's usability list
 
-From the journey doc's "Back on plan" section, with location on in Go:
-- **Detect:** off route (> 500 m from the current step's route and the
-  next step's start for 5 min), running late (5 min past the next start
-  and > 200 m from it), or ahead (> 15 min early, a hint).
-- **Show** a "Stick to the plan?" card offering: directions back to the
-  plan; push the rest of today by the delay (Go-only, with "Save to plan");
-  skip the next stop; keep this place (reverse-geocode → unplanned stop);
-  free time until…
-- **Spare-time suggestions:** 2–3 nearby places open now (Explore).
-
-Put the detection in pure `domain/go.ts`. Thresholds are guesses to tune on
-the user's phone. The user's own usability list was promised; fold it in
-when it arrives.
+The journey redesign (v3.0–v3.4, user doc "Wayfork — Target User Journey")
+is complete. Next:
+1. The user's own usability list (promised; collecting).
+2. A follow-up usability test with five people, using the doc's Validation
+   tasks.
+3. Tune the Back-on-plan thresholds from real phone use.
+4. Still open: "closed at the planned time" in Readiness (store opening
+   hours on stops added from Discover / Ideas).
 
 ## Open items
 - Admin panel: re-test live after the v1.0.1 CORS fix (magic-link sign-in

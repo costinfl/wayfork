@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { fetchTimeZone } from "../domain/departure";
 import { fmtDistance, mapsLink } from "../domain/directions";
-import { dayClock, dayTimeline, goStatus, localNow, type GoStep } from "../domain/go";
+import { dayClock, dayTimeline, goStatus, isOffRoute, localNow, planDeviation, type GoStep } from "../domain/go";
+import { isOpenAt, weekdayOf } from "../domain/openingHours";
+import { fetchPois, type Poi } from "../domain/poi";
 import { fetchDepartures, type Departure } from "../domain/liveTransit";
 import { distanceM } from "../domain/poi";
 import type { ScheduleRow } from "../domain/schedule";
@@ -31,6 +33,8 @@ export function GoPanel({
   onPosition,
   onClose,
   inline = false,
+  onShiftDay,
+  onKeepPlace,
 }: {
   day: Day;
   dayLabel: string;
@@ -39,9 +43,22 @@ export function GoPanel({
   onClose: () => void;
   // In the planner's Go tab (true), or floating over the map (false).
   inline?: boolean;
+  // Back on plan (editors): make a push permanent (minutes later), and keep
+  // where the traveller is as an unplanned stop after the given one.
+  onShiftDay?: (minutes: number) => void;
+  onKeepPlace?: (at: { lat: number; lon: number }, afterSlotId: string | null) => void;
 }) {
   const sheet = useSheet();
-  const timeline = useMemo(() => dayTimeline(rows), [rows]);
+  // Back on plan, Go-only: the rest of today pushed later, and skipped stops.
+  const [pushMin, setPushMin] = useState(0);
+  const [skipped, setSkipped] = useState<string[]>([]);
+  const timeline = useMemo(
+    () =>
+      dayTimeline(rows)
+        .filter((s) => !skipped.includes(s.slotId))
+        .map((s) => ({ ...s, start: s.start + pushMin, end: s.end + pushMin })),
+    [rows, pushMin, skipped]
+  );
   const anchor = day.slots[0]?.place ?? day.location ?? null;
 
   // The plan's local clock (the first stop's zone), ticking.
@@ -92,6 +109,35 @@ export function GoPanel({
     );
   };
   useEffect(() => () => stopWatching(), []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Off the plan? Off route counts only once it lasts (a detour for a photo
+  // is fine); a snooze ("free time until…") quiets the card.
+  const [offSince, setOffSince] = useState<number | null>(null);
+  const [snoozeUntil, setSnoozeUntil] = useState<number | null>(null);
+  const offNow = !!me && isOffRoute(me, status);
+  useEffect(() => {
+    setOffSince((since) => (offNow ? (since ?? clock.minutes) : null));
+  }, [offNow, clock.minutes]);
+  const deviation = me && !(snoozeUntil !== null && clock.minutes < snoozeUntil) ? planDeviation(status, me, clock.minutes, offSince) : null;
+  const strayed = deviation && deviation.kind !== "ahead" ? deviation : null;
+  const spareMin = strayed && status.next ? status.next.start - status.next.shift - clock.minutes : 0;
+
+  // With spare time while off the plan: a few places nearby that are open now.
+  const [nearby, setNearby] = useState<{ key: string; pois: Poi[] } | null>(null);
+  const nearbyKey = strayed && spareMin >= 30 && me ? `${me.lat.toFixed(3)},${me.lon.toFixed(3)}` : null;
+  useEffect(() => {
+    if (!nearbyKey || !me || nearby?.key === nearbyKey) return;
+    let cancelled = false;
+    const weekday = (weekdayOf(day.date) + Math.floor(clock.minutes / 1440)) % 7;
+    void fetchPois(me, 600, ["food", "sights"]).then((pois) => {
+      if (cancelled || !pois) return;
+      const open = pois.filter((p) => !p.openingHours || isOpenAt(p.openingHours, weekday, clock.minutes % 1440) !== false);
+      setNearby({ key: nearbyKey, pois: open.slice(0, 3) });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [nearbyKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Live departures for the next ride (or the one under way, if it hasn't left).
   const ride = [status.current, status.next].find((s) => s?.step.ride?.boardStopId) ?? null;
@@ -216,6 +262,120 @@ export function GoPanel({
               </span>
             ))
           )}
+        </div>
+      )}
+
+      {strayed && me && (
+        <div
+          role="region"
+          aria-label="Stick to the plan?"
+          className="mt-2 rounded-lg p-2.5 text-xs"
+          style={{ background: C.amberBg, color: C.ink, border: `1px solid ${C.amber}` }}
+        >
+          <div className="font-semibold mb-1.5" style={{ color: C.amber }}>
+            {strayed.kind === "late"
+              ? `Running late — ${fmtDistance(strayed.awayM)} from ${strayed.target.name}`
+              : `You've left the plan — ${fmtDistance(strayed.awayM)} from ${strayed.target.name}`}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <a
+              href={mapsLink({ name: "Me", ...me }, strayed.target, "walking")}
+              target="_blank"
+              rel="noreferrer"
+              className="px-2 py-1 rounded-lg font-semibold"
+              style={{ background: C.line, color: C.onLine }}
+            >
+              Directions back ↗
+            </a>
+            {strayed.delayMin > 0 && (
+              <button
+                onClick={() => setPushMin((p) => p + strayed.delayMin)}
+                className="px-2 py-1 rounded-lg font-semibold"
+                style={{ border: `1px solid ${C.amber}` }}
+              >
+                Push today by {strayed.delayMin} min
+              </button>
+            )}
+            {(status.current && status.current.step.type === "wait" ? status.current : status.next) && (
+              <button
+                onClick={() => {
+                  const s = status.current && status.current.step.type === "wait" ? status.current : status.next!;
+                  setSkipped((k) => [...k, s.slotId]);
+                }}
+                className="px-2 py-1 rounded-lg font-semibold"
+                style={{ border: `1px solid ${C.amber}` }}
+              >
+                Skip {(status.current && status.current.step.type === "wait" ? status.current : status.next)!.slotTitle}
+              </button>
+            )}
+            {onKeepPlace && (
+              <button
+                onClick={() => {
+                  onKeepPlace(me, status.current?.slotId ?? null);
+                  setSnoozeUntil(clock.minutes + 30);
+                }}
+                className="px-2 py-1 rounded-lg font-semibold"
+                style={{ border: `1px solid ${C.amber}` }}
+              >
+                Keep this place
+              </button>
+            )}
+            {[15, 30, 60].map((m) => (
+              <button
+                key={m}
+                onClick={() => setSnoozeUntil(clock.minutes + m)}
+                className="px-2 py-1 rounded-lg"
+                style={{ border: `1px solid ${C.border}`, color: C.sub }}
+                aria-label={`Free time for ${m} minutes`}
+              >
+                Free {m} min
+              </button>
+            ))}
+          </div>
+          {nearby && nearby.pois.length > 0 && (
+            <div className="mt-1.5" aria-label="Nearby now">
+              {spareMin} min before {status.next!.slotTitle} — nearby:{" "}
+              {nearby.pois.map((p, i) => (
+                <span key={p.id}>
+                  {i > 0 && " · "}
+                  {p.name} <span style={{ color: C.sub }}>({fmtDistance(p.distanceM)})</span>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {deviation?.kind === "ahead" && (
+        <div className="mt-2 text-xs" style={{ color: C.ok }}>
+          You're {deviation.earlyMin} min early at {deviation.target.name}.
+        </div>
+      )}
+      {pushMin > 0 && (
+        <div className="mt-2 text-xs flex items-center gap-2 flex-wrap" style={{ color: C.sub }}>
+          Today pushed {pushMin} min later (here in Go).
+          {onShiftDay && (
+            <button
+              onClick={() => {
+                onShiftDay(pushMin);
+                setPushMin(0);
+              }}
+              className="underline font-semibold"
+              style={{ color: C.line }}
+            >
+              Save to plan
+            </button>
+          )}
+          <button onClick={() => setPushMin(0)} className="underline">
+            Undo
+          </button>
+        </div>
+      )}
+      {skipped.length > 0 && (
+        <div className="mt-1 text-xs" style={{ color: C.sub }}>
+          Skipping {skipped.length} {skipped.length === 1 ? "stop" : "stops"} today.{" "}
+          <button onClick={() => setSkipped([])} className="underline">
+            Bring back
+          </button>
         </div>
       )}
 

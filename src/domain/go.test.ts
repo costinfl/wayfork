@@ -70,3 +70,63 @@ describe("Go mode timeline", () => {
     expect(dayClock("2026-05-14", { date: "2026-11-10", minutes: 600 })).toEqual({ minutes: 600, preview: true });
   });
 });
+
+import { distanceToStep, isOffRoute, planDeviation, travelMinutes } from "./go";
+
+describe("Back on plan", () => {
+  // 10:00 walk Termini → Colosseum (20 min), then 10:20 a 90-min visit there.
+  const TERMINI = { name: "Termini", lat: 41.901, lon: 12.501 };
+  const COLOSSEO = { name: "Colosseum", lat: 41.8902, lon: 12.4922 };
+  const rome: Day = {
+    id: "r",
+    date: "2026-05-14",
+    startTimeMin: 600,
+    slots: [
+      { id: "a", title: "Hotel", place: TERMINI, checkpoint: null, defaultVariantId: "v", variants: [{ id: "v", name: "x", cost: { amount: 0, currency: "EUR" }, microSteps: [] }] },
+      {
+        id: "b", title: "Colosseum", place: COLOSSEO, checkpoint: null, defaultVariantId: "w",
+        variants: [{ id: "w", name: "Walk", cost: { amount: 0, currency: "EUR" }, microSteps: [
+          { id: "walk", type: "walk", label: "Walk", durationMin: 20, distanceKm: 1.5, from: TERMINI, to: COLOSSEO },
+          { id: "visit", type: "wait", label: "Visit", durationMin: 90, distanceKm: null },
+        ] }],
+      },
+    ],
+  };
+  const t = dayTimeline(computeSchedule(rome, {}));
+  // A point halfway along the walk, and one 1.2 km off it.
+  const MID = { lat: (TERMINI.lat + COLOSSEO.lat) / 2, lon: (TERMINI.lon + COLOSSEO.lon) / 2 };
+  const AWAY = { lat: 41.9045, lon: 12.4755 }; // near Piazza di Spagna's side
+
+  it("measures the distance to a step's route", () => {
+    const walk = t.find((s) => s.step.id === "walk")!;
+    expect(distanceToStep(MID, walk)).toBeLessThan(5);
+    expect(distanceToStep(AWAY, walk)).toBeGreaterThan(1000);
+    expect(travelMinutes(800)).toBe(13); // on foot
+    expect(travelMinutes(16_000)).toBe(60); // across town: taxi or transit
+  });
+
+  it("off route only after 5 minutes away from both the walk and the next stop", () => {
+    const now = 605; // 10:05, mid-walk
+    const s = goStatus(t, now);
+    expect(isOffRoute(MID, s)).toBe(false);
+    expect(isOffRoute(AWAY, s)).toBe(true);
+    expect(planDeviation(s, AWAY, now, null)).toBeNull(); // just left
+    expect(planDeviation(s, AWAY, now, 603)).toBeNull(); // 2 minutes
+    const d = planDeviation(s, AWAY, now, 600);
+    expect(d).toMatchObject({ kind: "off-route", target: { name: "Colosseum" } });
+    // Just over 2 km away → a ~17-minute taxi ride → a couple of minutes late for 10:20.
+    expect(d && d.kind !== "ahead" && d.delayMin).toBe(2);
+  });
+
+  it("late: past the next start and still far from it", () => {
+    const s = goStatus(t, 626); // 10:26 — the visit began at 10:20
+    expect(planDeviation(s, AWAY, 626, null)).toMatchObject({ kind: "late" });
+    expect(planDeviation(s, COLOSSEO, 626, null)).toBeNull(); // there, all fine
+  });
+
+  it("ahead: already where the next step starts, well before it (a hint)", () => {
+    // 9:35, at the hotel; the walk leaves at 10:00.
+    expect(planDeviation(goStatus(t, 575), TERMINI, 575, null)).toEqual({ kind: "ahead", target: TERMINI, earlyMin: 25 });
+    expect(planDeviation(goStatus(t, 590), TERMINI, 590, null)).toBeNull(); // 10 min early: fine
+  });
+});

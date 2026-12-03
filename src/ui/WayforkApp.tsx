@@ -48,6 +48,7 @@ import {
   upsertVariant,
 } from "../domain/mutate";
 import { estimateLeg } from "../domain/route";
+import { reversePlace } from "../domain/geocode";
 import { fetchTransitPlans, previousPlace, rideSummary, transitItineraryToVariant, type TransitItinerary } from "../domain/transit";
 import { fetchTimeZone, slotDeparture } from "../domain/departure";
 import { weekdayOf } from "../domain/openingHours";
@@ -987,6 +988,21 @@ export function TripView({
       setTimeout(() => document.getElementById(`slot-${item.slotId}`)?.scrollIntoView?.({ behavior: "smooth", block: "center" }), 80);
     }
   };
+  // Back on plan (Go): make a push permanent — the day departs later — and
+  // keep where the traveller is as an unplanned stop.
+  const shiftDay = (minutes: number) => {
+    const start = dayStart + minutes;
+    setDayStarts((st) => ({ ...st, [day.id]: start }));
+    setEditError(applyTrip(upsertDay(trip, { ...day, startTimeMin: start })));
+  };
+  const keepPlace = async (at: { lat: number; lon: number }, afterSlotId: string | null) => {
+    const found = await reversePlace(at);
+    const title = found?.title ?? "Unplanned stop";
+    const slot = starterSlot(trip.currencies.local, { name: found?.place.name ?? title, lat: at.lat, lon: at.lon }, title);
+    slot.variants[0].microSteps = [{ id: newId("ms"), type: "wait", label: "Unplanned stop", durationMin: 30, distanceKm: null }];
+    setEditError(applyTrip(insertSlotAfter(trip, day.id, afterSlotId ?? day.slots[day.slots.length - 1]?.id ?? null, slot)));
+  };
+
   // "How do you get here?": add the walk or drive from the stop before to
   // the chosen option (estimated), so the day says how you move.
   const [wayBusy, setWayBusy] = useState<string | null>(null);
@@ -2058,6 +2074,8 @@ export function TripView({
           rows={schedule}
           onPosition={setMe}
           onClose={() => setTab("plan")}
+          onShiftDay={canEdit ? shiftDay : undefined}
+          onKeepPlace={canEdit ? (at, after) => void keepPlace(at, after) : undefined}
         />
       )}
     </>
